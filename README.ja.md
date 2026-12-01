@@ -66,7 +66,7 @@ flowchart LR
 | 入手前 | `repo` | 配布元の信頼性、アカウントの古さ、空リポジトリの量産、README の指示、公開後の差し替え、リモート GGUF のヘッダーと末尾データ、元モデルとのテンプレート差分 |
 | 入手後 | `gguf`, `scan-dir` | 末尾・隙間のデータ（PE / ELF / Mach-O / 圧縮 / スクリプト）、テンプレートとメタデータのパターン |
 | 比較 | `template-diff` | 元モデルにない行がテンプレートに追加されていないか |
-| 端末側 | `host` | 手元の GGUF、HF キャッシュ、Ollama の manifest と**テンプレート本体**、Windows の痕跡（パス・プロセス・10分おきのタスク・DNS キャッシュ） |
+| 端末側 | `host` | 手元の GGUF、HF キャッシュ、Ollama の manifest と**テンプレート本体**、エージェントの自動承認設定、OS ごとの常駐設定とプロセス（**Windows**: パス・10分おきのタスク・DNS キャッシュ／**macOS**: LaunchAgents・cron・シェル起動ファイル／**Linux**: systemd・cron・自動起動・`ld.so.preload`）、シェル履歴（任意） |
 
 ## インストール
 
@@ -100,6 +100,7 @@ hf-model-audit template-diff ./model.gguf --base Qwen/Qwen3-1.7B
 
 # 端末側: 既知のモデル置き場と痕跡（読み取りのみ）
 hf-model-audit host --deep
+hf-model-audit host --history   # シェル履歴も検査（該当行だけを表示）
 ```
 
 ## 出力例

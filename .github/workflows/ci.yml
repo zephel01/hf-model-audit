@@ -23,3 +23,11 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: python -m pytest -q
       - run: hf-model-audit --version
+      - name: host smoke test on the real OS (read-only, verdict ignored)
+        shell: bash
+        run: |
+          set +e
+          hf-model-audit host --no-walk --history --json > host.json
+          rc=$?
+          python -c "import json; r=json.load(open('host.json')); print(r['verdict'], len(r['findings']))"
+          [ "$rc" -le 2 ]

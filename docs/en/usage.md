@@ -82,7 +82,7 @@ The result is `OK` if identical, `INFO` if different, and `WARN`/`CRITICAL` when
 ## `host`
 
 ```bash
-hf-model-audit host [--root DIR ...] [--no-walk] [--deep] [--tail-limit SIZE]
+hf-model-audit host [--root DIR ...] [--no-walk] [--deep] [--history] [--tail-limit SIZE]
 ```
 
 | Option | Default | Description |
@@ -91,10 +91,25 @@ hf-model-audit host [--root DIR ...] [--no-walk] [--deep] [--tail-limit SIZE]
 | `--no-walk` | off | Only look at known model stores (fast) |
 | `--deep` | off | Run the full `gguf` check on every GGUF found |
 | `--tail-limit SIZE` | `512M` | Upper bound of trailing data scanned per file with `--deep` |
+| `--history` | off | Also scan shell history (zsh / bash / fish / PowerShell PSReadLine). Only matching lines are printed |
 
 Known model stores: Hugging Face cache (`$HF_HUB_CACHE`, `$HF_HOME/hub`), LM Studio (`~/.lmstudio/models`, `~/.cache/lm-studio/models`), llama.cpp cache, GPT4All, Jan, Ollama (`$OLLAMA_MODELS`, `~/.ollama/models`, `/usr/share/ollama/.ollama/models`).
 
-On Windows it additionally runs read-only queries: path existence, `tasklist`, `Get-ScheduledTask` (via PowerShell) and `ipconfig /displaydns`.
+Checks by OS (all read-only):
+
+| OS | What is checked |
+|---|---|
+| All | Agent auto-approve settings: Claude Code (`~/.claude/settings*.json`: `bypassPermissions`, `Bash(*)`), Codex (`~/.codex/config.toml`: `approval_policy = "never"`, `danger-full-access`), Aider (`yes-always`), OpenCode (`permission.bash = allow`). Shell history with `--history` |
+| Windows | Known trace paths, `tasklist`, `Get-ScheduledTask` (via PowerShell), `ipconfig /displaydns` |
+| macOS | `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons` (except `com.apple.*`), `crontab -l` and `/etc/crontab`, shell rc files, executables (Mach-O/ELF) in `/tmp`, `/private/tmp`, `/var/tmp`, `$TMPDIR`, running processes (`ps`) |
+| Linux | systemd units and timers (user: `~/.config/systemd/user`, system: `/etc/systemd/system`), `crontab -l`, `/etc/crontab`, `/etc/cron.d`, `/var/spool/cron`, `~/.config/autostart` and `/etc/xdg/autostart`, shell rc files and `/etc/profile.d`, `/etc/ld.so.preload`, executables in `/tmp`, `/var/tmp`, `/dev/shm`, processes from `/proc` |
+
+How persistence entries are judged:
+
+- **CRITICAL** — the command matches a dangerous pattern (download-and-execute, reverse shell, Base64-decode-to-shell, quarantine removal, …), a persistence entry launches something from a temp folder, or a known IOC name/domain appears.
+- **WARN** — weaker signals that are often legitimate: a user-level job repeating every 10 minutes or more often (cron, systemd timer, `StartInterval`), `@reboot` in a user crontab, an executable lying in a temp folder, a process running from `/tmp`.
+- System-wide cron jobs and timers are **not** flagged for frequency alone (distributions ship many, e.g. `sysstat` every 10 minutes).
+- macOS Login Items (Background Items) are not readable without admin rights — check them in System Settings → General → Login Items.
 
 > [!NOTE]
 > `host` never deletes or stops anything. If it finds traces, keep them as evidence and follow [incident response](incident-response.md).

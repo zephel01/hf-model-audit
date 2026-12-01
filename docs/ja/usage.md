@@ -82,7 +82,7 @@ hf-model-audit template-diff <target> --base <base>
 ## `host`
 
 ```bash
-hf-model-audit host [--root DIR ...] [--no-walk] [--deep] [--tail-limit SIZE]
+hf-model-audit host [--root DIR ...] [--no-walk] [--deep] [--history] [--tail-limit SIZE]
 ```
 
 | オプション | 既定値 | 説明 |
@@ -91,10 +91,25 @@ hf-model-audit host [--root DIR ...] [--no-walk] [--deep] [--tail-limit SIZE]
 | `--no-walk` | なし | 既知のモデル置き場だけを見る（速い） |
 | `--deep` | なし | 見つけた GGUF すべてに `gguf` 検査を実行 |
 | `--tail-limit SIZE` | `512M` | `--deep` 時に1ファイルあたり走査する末尾データ量の上限 |
+| `--history` | なし | シェル履歴（zsh / bash / fish / PowerShell PSReadLine）も検査。表示するのは該当した行だけ |
 
 既知のモデル置き場: Hugging Face キャッシュ（`$HF_HUB_CACHE`、`$HF_HOME/hub`）、LM Studio（`~/.lmstudio/models`、`~/.cache/lm-studio/models`）、llama.cpp キャッシュ、GPT4All、Jan、Ollama（`$OLLAMA_MODELS`、`~/.ollama/models`、`/usr/share/ollama/.ollama/models`）。
 
-Windows ではさらに、読み取りのみのコマンドを実行します: パスの存在確認、`tasklist`、`Get-ScheduledTask`（PowerShell 経由）、`ipconfig /displaydns`。
+OS ごとの検査（すべて読み取りのみ）:
+
+| OS | 検査対象 |
+|---|---|
+| 全 OS | エージェントの自動承認設定: Claude Code（`~/.claude/settings*.json` の `bypassPermissions`、`Bash(*)`）、Codex（`~/.codex/config.toml` の `approval_policy = "never"`、`danger-full-access`）、Aider（`yes-always`）、OpenCode（`permission.bash = allow`）。`--history` 時はシェル履歴 |
+| Windows | 既知の痕跡パス、`tasklist`、`Get-ScheduledTask`（PowerShell 経由）、`ipconfig /displaydns` |
+| macOS | `~/Library/LaunchAgents`、`/Library/LaunchAgents`、`/Library/LaunchDaemons`（`com.apple.*` は除外）、`crontab -l` と `/etc/crontab`、シェル起動ファイル、`/tmp`・`/private/tmp`・`/var/tmp`・`$TMPDIR` の実行ファイル（Mach-O/ELF）、実行中のプロセス（`ps`） |
+| Linux | systemd のユニットとタイマー（ユーザー: `~/.config/systemd/user`、システム: `/etc/systemd/system`）、`crontab -l`・`/etc/crontab`・`/etc/cron.d`・`/var/spool/cron`、`~/.config/autostart` と `/etc/xdg/autostart`、シェル起動ファイルと `/etc/profile.d`、`/etc/ld.so.preload`、`/tmp`・`/var/tmp`・`/dev/shm` の実行ファイル、`/proc` のプロセス |
+
+常駐設定の判定:
+
+- **CRITICAL** — コマンドが危険パターン（ダウンロードして実行、リバースシェル、Base64 をデコードしてシェルへ、隔離属性の削除など）に当たる、常駐設定が一時フォルダのものを起動する、既知の名前・通信先がある。
+- **WARN** — 正規のことも多い弱い根拠: ユーザーの cron・systemd タイマー・`StartInterval` が10分以下の間隔で繰り返す、ユーザーの crontab の `@reboot`、一時フォルダに置かれた実行ファイル、`/tmp` から動いているプロセス。
+- システム全体の cron やタイマーは、頻度だけでは警告しません（ディストリビューションが10分おきの `sysstat` などを標準で入れているため）。
+- macOS のログイン項目（バックグラウンド項目）は管理者権限なしでは読めません。システム設定 → 一般 → ログイン項目 で目視してください。
 
 > [!NOTE]
 > `host` は何も削除・停止しません。痕跡が見つかったら証拠として残し、[インシデント対応](incident-response.md) に従ってください。

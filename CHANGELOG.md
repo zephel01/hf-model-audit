@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- `host` on **macOS**: LaunchAgents / LaunchDaemons (`com.apple.*` excluded), cron, shell rc files, executables in temp folders, running processes. Check IDs: `host.mac_launchd`, `host.cron`, `host.shell_rc`, `host.temp_exec`, `host.process`, `host.mac_note`.
+- `host` on **Linux**: systemd services and timers, cron (`crontab -l`, `/etc/crontab`, `/etc/cron.d`, spool), desktop autostart, shell rc files and `/etc/profile.d`, `/etc/ld.so.preload`, executables in temp folders, `/proc` processes. Check IDs: `host.linux_systemd`, `host.linux_autostart`, `host.linux_preload`.
+- `host` on all OSes: agent auto-approve settings (`host.agent_autoapprove`: Claude Code, Codex, Aider, OpenCode) and opt-in shell history scan (`--history`, `host.history`).
+- macOS / Linux command patterns: `sh.b64exec`, `sh.revshell`, `sh.dl_exec`, `sh.chmod_tmp`, `mac.osascript`, `mac.launchctl`, `mac.quarantine`, `mac.keychain`, `unix.cron`, `unix.systemd`, `unix.preload`, `unix.secret_path` (CRITICAL); `unix.history`, `unix.rc_append`, `unix.sudo`, `unix.nohup` (WARN).
+- CI: read-only `host` smoke test on the real Ubuntu / macOS / Windows runners.
+
+### Changed
+- `ps.encoded` now requires a PowerShell context (or `-EncodedCommand`) and Base64 that does not start with a path, fixing a false positive on `test -e /run/systemd/system` in Debian's `e2scrub` cron job.
+- `ps.gguf_hunt` also matches `find`, `locate` and `mdfind`.
+
+### Added
 - English README (`README.md`) and Japanese README (`README.ja.md`) with banner, badges, diagram and sample output.
 - Documentation in `docs/en/` and `docs/ja/`: command reference, check IDs, IOC/allowlist format, incident response, JSON output & CI.
 - `SECURITY.md`, `CONTRIBUTING.md`, issue templates (bug, false positive, new IOC) and a pull request template.
