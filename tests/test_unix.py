@@ -124,6 +124,14 @@ def test_macos_launchd(env):
                                                               "Program": "/private/tmp/.updater"})
     _plist(la / "com.freq.plist", {"Label": "com.freq", "ProgramArguments": ["/usr/local/bin/sync"],
                                    "StartInterval": 600})
+    # 実機の GitHub macOS ランナーにある正規の LaunchDaemon（誤検知の回帰テスト）
+    _plist(root / "Library/LaunchDaemons/com.veertu.anka.addons.ssh.plist",
+           {"Label": "com.veertu.anka.addons.ssh",
+            "ProgramArguments": ["/bin/launchctl", "load", "-w", "/System/Library/LaunchDaemons/ssh.plist"]})
+    _plist(root / "Library/LaunchDaemons/com.veertu.anka.addons.ankaupd.plist",
+           {"Label": "com.veertu.anka.addons.ankaupd",
+            "ProgramArguments": ["/Library/Application Support/Veertu/Anka/addons/ankaupd.sh"],
+            "StartInterval": 60})
     rep = Report("host", "t")
     unix_check.check_launchd(rep, load_ioc())
     ev = _ev(rep, "host.mac_launchd")
@@ -131,6 +139,7 @@ def test_macos_launchd(env):
     assert ("WARN", "host.mac_launchd") in _ids(rep)
     assert "com.evil.update" in ev and "com.tmp.run" in ev and "600秒おき" in ev
     assert "com.good.helper" not in ev and "com.apple.ignored" not in ev
+    assert "anka" not in ev
 
 
 def test_macos_full_clean(env):

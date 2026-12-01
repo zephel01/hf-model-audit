@@ -91,7 +91,7 @@
 | `host.dns` | CRITICAL | DNS キャッシュに既知の通信先がある |
 | `host.agent_autoapprove` | OK / WARN | エージェントがシェルコマンドを確認なしで実行する設定（Claude Code・Codex・Aider・OpenCode） |
 | `host.history` | OK / WARN / CRITICAL | `--history` 時: 履歴の行が危険パターンに当たる（WARN。公式インストーラも当たる）、既知の通信先がある（CRITICAL） |
-| `host.mac_launchd` | OK / WARN / CRITICAL | macOS の LaunchAgents / LaunchDaemons: 危険なコマンド・一時フォルダからの起動（CRITICAL）、`StartInterval` が600秒以下（WARN） |
+| `host.mac_launchd` | OK / WARN / CRITICAL | macOS の LaunchAgents / LaunchDaemons: 危険なコマンド・一時フォルダからの起動（CRITICAL）、`~/Library/LaunchAgents` の `StartInterval` が600秒以下（WARN） |
 | `host.linux_systemd` | OK / WARN / CRITICAL | Linux の systemd の `Exec*` に危険なコマンド・一時フォルダの実行ファイル（CRITICAL）、ユーザーのタイマーが10分以下（WARN） |
 | `host.linux_autostart` | OK / CRITICAL | `.desktop` の自動起動 `Exec` に危険なコマンド |
 | `host.linux_preload` | WARN / CRITICAL | `/etc/ld.so.preload` が空でない（一時フォルダを指していれば CRITICAL） |
@@ -161,7 +161,7 @@
 
 ### host 検査で使うのは一部だけ
 
-`host` が使うのは CRITICAL のパターンだけで、さらに `unix.secret_path`・`mac.keychain`・`directive`・`ps.gguf_hunt` を除きます。シェル起動ファイルや LaunchAgents には、`ssh-add ~/.ssh/id_ed25519` や API キーを読む `security find-generic-password` のような正規の行がよくあるためです。
+`host` が使うのは CRITICAL のパターンだけで、さらに `unix.secret_path`・`mac.keychain`・`mac.launchctl`・`unix.systemd`・`directive`・`ps.gguf_hunt` を除きます。シェル起動ファイルや LaunchAgents には、`ssh-add ~/.ssh/id_ed25519`、API キーを読む `security find-generic-password`、OS 標準のサービスを `launchctl load` で起こすデーモンのような正規の行がよくあるためです。
 
 ### README 専用（WARN）
 

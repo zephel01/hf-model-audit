@@ -339,9 +339,9 @@ LAUNCHD_DIRS = ["Library/LaunchAgents", "Library/LaunchDaemons"]
 
 
 def check_launchd(rep: Report, ioc: dict) -> None:
-    dirs = [home() / "Library/LaunchAgents"] + [sys_path(d) for d in LAUNCHD_DIRS]
+    dirs = [(home() / "Library/LaunchAgents", True)] + [(sys_path(d), False) for d in LAUNCHD_DIRS]
     sus_c, sus_w, n = [], [], 0
-    for d in dirs:
+    for d, is_user in dirs:
         if not d.is_dir():
             continue
         for f in _list_files(d, "*.plist"):
@@ -361,7 +361,8 @@ def check_launchd(rep: Report, ioc: dict) -> None:
             cmd = " ".join(str(x) for x in ([prog] if prog and (not args or args[0] != prog) else []) + list(args))
             sev, reasons = judge_command(cmd, ioc, persistent=True)
             iv = pl.get("StartInterval")
-            if isinstance(iv, int) and 0 < iv <= FREQ_WARN_SECONDS:
+            # システム側（/Library）は頻度だけでは警告しない（Linux のシステム cron と同じ扱い）
+            if is_user and isinstance(iv, int) and 0 < iv <= FREQ_WARN_SECONDS:
                 reasons.append(f"{iv}秒おきに実行")
                 sev = sev or "WARN"
             if prog and str(prog).startswith("/") and not Path(str(prog)).exists() and SYS_ROOT == Path("/"):

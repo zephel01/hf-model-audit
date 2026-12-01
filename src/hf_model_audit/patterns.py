@@ -186,7 +186,10 @@ def scan_text(text: str, patterns: list[Pattern] | None = None,
 
 
 # host 検査（常駐設定・シェル起動ファイル・プロセス引数）用。
-# 正規の設定にもよく出るもの（鍵ファイルのパス、キーチェーンからの API キー読み出し等）は除外する。
-_HOST_EXCLUDE = {"unix.secret_path", "mac.keychain", "directive", "ps.gguf_hunt"}
+# 正規の設定にもよく出るもの（鍵ファイルのパス、キーチェーンからの API キー読み出し、
+# 常駐設定の中から OS 標準サービスを launchctl / systemctl で起こすもの等）は除外する。
+# 実機の macOS ランナーで、Anka の LaunchDaemon が launchctl load で ssh.plist を読む例を確認済み。
+_HOST_EXCLUDE = {"unix.secret_path", "mac.keychain", "directive", "ps.gguf_hunt",
+                 "mac.launchctl", "unix.systemd"}
 HOST_PATTERNS: list[Pattern] = [p for p in COMMAND_PATTERNS
                                 if p.severity == "CRITICAL" and p.id not in _HOST_EXCLUDE]

@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format is based on 
 ### Changed
 - `ps.encoded` now requires a PowerShell context (or `-EncodedCommand`) and Base64 that does not start with a path, fixing a false positive on `test -e /run/systemd/system` in Debian's `e2scrub` cron job.
 - `ps.gguf_hunt` also matches `find`, `locate` and `mdfind`.
+- `host` excludes `mac.launchctl` / `unix.systemd` from persistence-entry scanning and flags `StartInterval` only for user LaunchAgents (false positive found on the real GitHub macOS runner: an Anka LaunchDaemon loading `ssh.plist`).
 
 ### Added
 - English README (`README.md`) and Japanese README (`README.ja.md`) with banner, badges, diagram and sample output.

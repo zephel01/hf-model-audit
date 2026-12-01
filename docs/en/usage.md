@@ -107,8 +107,8 @@ Checks by OS (all read-only):
 How persistence entries are judged:
 
 - **CRITICAL** — the command matches a dangerous pattern (download-and-execute, reverse shell, Base64-decode-to-shell, quarantine removal, …), a persistence entry launches something from a temp folder, or a known IOC name/domain appears.
-- **WARN** — weaker signals that are often legitimate: a user-level job repeating every 10 minutes or more often (cron, systemd timer, `StartInterval`), `@reboot` in a user crontab, an executable lying in a temp folder, a process running from `/tmp`.
-- System-wide cron jobs and timers are **not** flagged for frequency alone (distributions ship many, e.g. `sysstat` every 10 minutes).
+- **WARN** — weaker signals that are often legitimate: a user-level job repeating every 10 minutes or more often (user cron, user systemd timer, `StartInterval` in `~/Library/LaunchAgents`), `@reboot` in a user crontab, an executable lying in a temp folder, a process running from `/tmp`.
+- System-wide cron jobs, timers and `/Library/LaunchDaemons` are **not** flagged for frequency alone (distributions and MDM/VM agents ship many, e.g. `sysstat` every 10 minutes).
 - macOS Login Items (Background Items) are not readable without admin rights — check them in System Settings → General → Login Items.
 
 > [!NOTE]

@@ -91,7 +91,7 @@ Evidence for trailing data includes the byte range, length of leading zero paddi
 | `host.dns` | CRITICAL | DNS cache contains a known C2 domain |
 | `host.agent_autoapprove` | OK / WARN | An agent is configured to run shell commands without confirmation (Claude Code, Codex, Aider, OpenCode) |
 | `host.history` | OK / WARN / CRITICAL | `--history`: a history line matches a dangerous pattern (WARN — official installers also match) or a known domain (CRITICAL) |
-| `host.mac_launchd` | OK / WARN / CRITICAL | macOS LaunchAgents/Daemons: dangerous command or launch from a temp folder (CRITICAL), `StartInterval` ≤ 600 s (WARN) |
+| `host.mac_launchd` | OK / WARN / CRITICAL | macOS LaunchAgents/Daemons: dangerous command or launch from a temp folder (CRITICAL), `StartInterval` ≤ 600 s in `~/Library/LaunchAgents` (WARN) |
 | `host.linux_systemd` | OK / WARN / CRITICAL | Linux systemd `Exec*` with a dangerous command or temp-folder binary (CRITICAL), user timer ≤ 10 min (WARN) |
 | `host.linux_autostart` | OK / CRITICAL | `.desktop` autostart `Exec` with a dangerous command |
 | `host.linux_preload` | WARN / CRITICAL | `/etc/ld.so.preload` is not empty (CRITICAL if it points to a temp folder) |
@@ -161,7 +161,7 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 
 ### Host checks use a subset
 
-`host` applies only the CRITICAL patterns, minus `unix.secret_path`, `mac.keychain`, `directive` and `ps.gguf_hunt`, because shell rc files and launch agents legitimately contain things like `ssh-add ~/.ssh/id_ed25519` or `security find-generic-password` for API keys.
+`host` applies only the CRITICAL patterns, minus `unix.secret_path`, `mac.keychain`, `mac.launchctl`, `unix.systemd`, `directive` and `ps.gguf_hunt`, because shell rc files and launch agents legitimately contain things like `ssh-add ~/.ssh/id_ed25519`, `security find-generic-password` for API keys, or a daemon that runs `launchctl load` on a system service.
 
 ### README only (WARN)
 
