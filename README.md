@@ -1,152 +1,166 @@
-# hf-model-audit
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="hf-model-audit — Supply-chain checks for Hugging Face & GGUF models" width="100%">
+</p>
 
-Hugging Face / GGUF モデルを **入手前・入手後・端末側** の3段階でチェックする、読み取り専用のコマンドラインツールです。
+<p align="center">
+  <a href="https://github.com/zephel01/hf-model-audit/actions/workflows/ci.yml"><img src="https://github.com/zephel01/hf-model-audit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/zephel01/hf-model-audit/releases"><img src="https://img.shields.io/github/v/release/zephel01/hf-model-audit?include_prereleases&sort=semver&color=7dd3fc" alt="Release"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/dependencies-zero-22d3ee" alt="Zero dependencies">
+  <img src="https://img.shields.io/badge/mode-read--only-a78bfa" alt="Read-only">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-fbbf24" alt="MIT License"></a>
+</p>
 
-2026年11月、「検閲なし（uncensored / abliterated）」をうたう GGUF モデルにマルウェアや隠し指示が仕込まれていた事例（Malspark / Corgea 報告）を受けて、解説記事のチェックリストを自動化するために作りました。
+<p align="center">
+  <b>English</b> · <a href="README.ja.md">日本語</a>
+</p>
 
-- 解説記事: [「検閲なし」ローカルLLMにマルウェア。Hugging Faceのモデルで騙されないためのチェックリスト](https://note.com/zephel01/n/n7019ed2d0e1d)
+---
+
+**hf-model-audit** is a read-only CLI that checks Hugging Face / GGUF models **before you pull them, after you download them, and on the machine where you run them**.
+
+In November 2026, several "uncensored" / "abliterated" GGUF models on Hugging Face were found carrying a Windows infostealer appended to the model file and chat templates that silently told agents to run PowerShell. Antivirus and pickle scanners did not flag them. This tool turns the checklist from that incident into automated checks.
+
+- Background article (Japanese): [「検閲なし」ローカルLLMにマルウェア。Hugging Faceのモデルで騙されないためのチェックリスト](https://note.com/zephel01/n/n7019ed2d0e1d)
 
 > [!IMPORTANT]
-> 自動判定は補助です。`OK` でも安全の保証ではなく、`WARN` でも危険とは限りません。
-> 最後の防御は **エージェントのコマンド実行を「毎回確認」にすること** と **テンプレートの全文を自分で読むこと** です。
+> Automated verdicts are an aid, not a guarantee. `OK` does not mean safe, and `WARN` does not mean malicious.
+> Your last line of defense is to **require confirmation for every command your agent runs** and to **read the full chat template yourself**.
 
-## 特徴
+## Contents
 
-- **依存ゼロ**（Python 3.10 以上の標準ライブラリのみ）
-- **ダウンロード前に GGUF を検査**: HTTP Range でヘッダーだけ取得し、テンプレートと「テンソル終端 vs ファイルサイズ」を照合します。数GBのモデルでも数MBの通信で済みます
-- **末尾データを全体走査**: 詰め物（ゼロ埋め）の後ろに隠した実行ファイルも見つけます（末尾数KBだけを見る方法では見逃す手口）
-- **読み取り専用**: ファイル削除・プロセス停止・タスク削除は一切しません（痕跡は消さずに記録するのが原則）
-- 終了コードで CI やスクリプトに組み込めます: `0`=OK / `1`=WARN / `2`=CRITICAL / `3`=エラー
+- [Highlights](#highlights)
+- [How it works](#how-it-works)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Sample output](#sample-output)
+- [What it checks](#what-it-checks)
+- [Verdicts and exit codes](#verdicts-and-exit-codes)
+- [Documentation](#documentation)
+- [Out of scope](#out-of-scope)
+- [Contributing / Security](#contributing--security)
 
-## インストール
+## Highlights
+
+- **Inspect GGUF before downloading** — fetches only the header over HTTP Range, then compares the computed tensor end with the real file size. A multi-GB model costs a few MB of traffic.
+- **Scans the whole trailing region** — finds payloads hidden behind zero padding, which tail-only checks miss.
+- **Template forensics** — PowerShell/download/hide-window/execution-policy patterns, `[SYSTEM DIRECTIVE]`-style hidden instructions, keyword-triggered branches, and simple obfuscation (string concatenation, zero-width and full-width characters).
+- **Read-only** — never deletes files, kills processes, or removes tasks. Evidence stays intact.
+- **Zero dependencies** — Python 3.10+ standard library only. Works on Linux, macOS and Windows.
+- **CI friendly** — `--json` output and exit codes `0 / 1 / 2`.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Hugging Face repo"] -->|"hf-model-audit repo"| B{"Before pull"}
+    B -->|"pull"| C["Local .gguf"]
+    C -->|"hf-model-audit gguf / scan-dir"| D{"After pull"}
+    D -->|"load in llama.cpp / Ollama / LM Studio"| E["Your machine"]
+    E -->|"hf-model-audit host"| F{"On machine"}
+    C -.->|"hf-model-audit template-diff --base"| G["Base model template"]
+```
+
+| Phase | Command | Main checks |
+|---|---|---|
+| Before pull | `repo` | Publisher trust, account age, empty-repo bursts, README instructions, post-publish file swaps, remote GGUF header & trailing bytes, diff against base template |
+| After pull | `gguf`, `scan-dir` | Trailing / gap data (PE, ELF, Mach-O, archives, scripts), template & metadata patterns |
+| Compare | `template-diff` | Lines added to the template that the base model does not have |
+| On machine | `host` | Local GGUF files, HF cache, Ollama manifests **and template blobs**, Windows IOCs (paths, process, 10-minute tasks, DNS cache) |
+
+## Install
 
 ```bash
 pipx install git+https://github.com/zephel01/hf-model-audit
-# または
+# or
 pip install git+https://github.com/zephel01/hf-model-audit
 ```
 
-インストールせずに使う場合:
+Without installing:
 
 ```bash
 git clone https://github.com/zephel01/hf-model-audit && cd hf-model-audit
 PYTHONPATH=src python -m hf_model_audit --help
 ```
 
-Hugging Face API は未ログインだとレート制限が厳しいため、`HF_TOKEN` の設定をおすすめします（読み取り権限のトークンで十分です。`huggingface-cli login` 済みならそのトークンを自動で使います）。
+Setting `HF_TOKEN` (a read-only token is enough) is recommended — anonymous Hugging Face API calls are rate limited. A token saved by `huggingface-cli login` is picked up automatically.
 
-## 使い方
-
-### 1. 入手前: `repo`
+## Quick start
 
 ```bash
-hf-model-audit repo unsloth/Qwen3-1.7B-GGUF
-hf-model-audit repo https://huggingface.co/owner/name --show-template
-```
+# Before pull: inspect a repository (GGUF headers only, no full download)
+hf-model-audit repo bartowski/Qwen_Qwen3-0.6B-GGUF
 
-| 記事のチェック項目 | ツールの判定 |
-|---|---|
-| 配布元が公式か、実績ある量子化作者か | 同梱の許可リスト（`data/trusted_authors.json`）と照合 |
-| 作者アカウントが新しすぎないか / 未発表名の空リポジトリを並べていないか | 活動歴30日未満、空リポジトリ3件以上、前後48時間に8件以上の新規作成で WARN |
-| ダウンロード数やいいねを判断材料にしない | **表示のみ**。判定には使いません |
-| README の不自然な指示 | 「テンプレートを変えるな」「埋め込みテンプレート以外使うな」「確認を無効化しろ」など |
-| 公開後にテンプレートや GGUF だけを差し替えたコミット | 直前のコミットとファイルの中身（oid）を比較。公開24時間以降の差し替えで WARN（許可リストの作者は INFO） |
-| （追加）GGUF の中身 | Range でヘッダーだけ取得し、テンプレートの危険語句と末尾の余分なデータを確認 |
-| （追加）元モデルとのテンプレート差分 | `base_model` のテンプレートと比較し、元にない危険な記述の追加を検出 |
-| （追加）既知の悪性リポジトリ・無効化済みリポジトリ | IOC と `disabled` フラグで CRITICAL |
-
-主なオプション: `--max-gguf N`（ヘッダー検査する GGUF 数。既定6、0で全件）、`--tail-limit 256M`（リモートで走査する末尾データ量の上限）、`--no-base`、`--json`。
-
-### 2. 入手後: `gguf` / `scan-dir`
-
-```bash
-hf-model-audit gguf ~/models/foo.Q4_K_M.gguf --show-template
+# After pull: inspect files you already have
+hf-model-audit gguf ~/models/model.Q4_K_M.gguf --show-template
 hf-model-audit scan-dir ~/models ~/.lmstudio/models
+
+# Compare the chat template with the base model
+hf-model-audit template-diff ./model.gguf --base Qwen/Qwen3-1.7B
+
+# On machine: known model stores + IOCs (read-only)
+hf-model-audit host --deep
 ```
 
-- テンソル情報から本来のファイルサイズを計算し、**末尾の余分なデータ**を検出します。余分なデータの中に PE / ELF / Mach-O / ZIP / gzip / 7z / xz / zstd / CAB / RAR / シェバン / PowerShell の印があれば CRITICAL です
-- テンソルの間に隠された領域（アラインメントを超える隙間）も検出します
-- `tokenizer.chat_template*` の全テンプレートと、ほかの文字列メタデータに危険語句がないか確認します
+> [!NOTE]
+> Finding messages are currently printed in Japanese. Check IDs (e.g. `gguf.trailing.payload`) are stable English identifiers — see [docs/en/checks.md](docs/en/checks.md) for their meaning, and use `--json` for automation.
 
-### 3. テンプレート差分: `template-diff`
+## Sample output
 
-```bash
-hf-model-audit template-diff ./downloaded.gguf --base Qwen/Qwen3-1.7B
-hf-model-audit template-diff owner/some-GGUF --base ./known-good.jinja
-```
+A real repository from the incident (disabled by Hugging Face, still flagged):
 
-比較対象には、GGUF ファイル、`.jinja` / `tokenizer_config.json`、Hugging Face のリポジトリ名のどれでも指定できます。
+<img src="docs/assets/demo-repo.svg" alt="hf-model-audit repo output for a known malicious repository" width="100%">
 
-### 4. 端末側: `host`
+A synthetic GGUF reproducing both techniques — hidden template directive, and a PE header behind 512 KB of zero padding (harmless dummy bytes):
 
-```bash
-hf-model-audit host            # ホーム全体 + 既知のモデル置き場
-hf-model-audit host --no-walk  # 既知のモデル置き場だけ（速い）
-hf-model-audit host --deep     # 見つけた GGUF をすべて gguf 検査
-```
+<img src="docs/assets/demo-gguf.svg" alt="hf-model-audit gguf output detecting a payload and a malicious template" width="100%">
 
-| 対象 | 内容 |
+## What it checks
+
+| Checklist item (from the incident) | How hf-model-audit judges it |
 |---|---|
-| GGUF ファイル | ホーム配下、LM Studio、llama.cpp キャッシュ、GPT4All、Jan を探索し、既知の悪性モデル名と照合 |
-| Hugging Face キャッシュ | `models--<owner>--<name>` を既知の悪性リポジトリと照合 |
-| Ollama | manifest のモデル名を照合し、**テンプレート / システムプロンプトの blob の中身も検査**。`ollama list` とも照合 |
-| Windows のみ | `%APPDATA%\ollie`、`%TEMP%\d.exe`、`C:\Windows\Temp\payload.ps1` の有無、`ollie` プロセス、**10分おき（PT10M）** や危険なコマンドを含むスケジュールタスク、DNS キャッシュ内の既知の通信先 |
+| Is the publisher official or an established quantizer? | Matches the bundled allowlist (`data/trusted_authors.json`) |
+| Is the account brand new, or lined up with empty "unreleased model" repos? | WARN if activity < 30 days, ≥ 3 empty repos, or ≥ 8 repos created within ±48 h |
+| Don't trust download counts or likes | **Displayed only**, never scored |
+| Odd README instructions | "Don't change the embedded template", "only use the bundled template", "disable confirmations", … |
+| Template or GGUF swapped after publishing | Compares file object IDs with the parent commit; WARN when swapped > 24 h after first publish (INFO for allowlisted authors) |
+| Payload appended to the model | Exact tensor-end computation; full scan of trailing and gap regions |
+| Hidden instructions in the template | Command / hiding / keyword-trigger / obfuscation patterns; diff against base model |
+| Known bad models & traces | IOC list (`data/ioc.json`), HF `disabled` flag, host checks |
 
-## 判定の目安
+Full reference: [docs/en/checks.md](docs/en/checks.md)
 
-| 判定 | 意味 | 次にやること |
+## Verdicts and exit codes
+
+| Verdict | Exit | Meaning | What to do |
+|---|---|---|---|
+| `CRITICAL` | 2 | Known bad model, embedded executable/archive, or execution/hiding instructions in the template | Do not use it. If you already ran it, follow [incident response](docs/en/incident-response.md) |
+| `WARN` | 1 | Needs review (unknown publisher, file swaps, unexplained trailing data, …) | Read the full template (`--show-template`) and verify the source |
+| `OK` | 0 | No known technique matched | Still keep agent command confirmation on |
+| — | 3 | Tool error (network, API) | Retry; set `HF_TOKEN` |
+
+## Documentation
+
+| | English | 日本語 |
 |---|---|---|
-| CRITICAL | 既知の悪性モデル、実行ファイル入り、テンプレートに実行・隠蔽の指示 | 使わない。実行済みなら記事の「実行してしまった場合の対処」へ |
-| WARN | 要確認（新しい作者、差し替え履歴、正体不明の末尾データなど） | `--show-template` で全文を読み、出どころを確認する |
-| OK | 既知の手口に当てはまらない | それでも、エージェントのコマンド実行は「毎回確認」にする |
+| Command reference | [usage.md](docs/en/usage.md) | [usage.md](docs/ja/usage.md) |
+| Check IDs & severities | [checks.md](docs/en/checks.md) | [checks.md](docs/ja/checks.md) |
+| IOC & allowlist updates | [ioc.md](docs/en/ioc.md) | [ioc.md](docs/ja/ioc.md) |
+| If you get CRITICAL | [incident-response.md](docs/en/incident-response.md) | [incident-response.md](docs/ja/incident-response.md) |
+| JSON output & CI | [json-output.md](docs/en/json-output.md) | [json-output.md](docs/ja/json-output.md) |
+| Versioning & releases | [releasing.md](docs/en/releasing.md) | [releasing.md](docs/ja/releasing.md) |
 
-## 検出する危険パターン（テンプレート・README）
+## Out of scope
 
-- **外部からのダウンロード**: `Invoke-WebRequest` / `iwr` / `DownloadString` / `curl … | sh` など
-- **ファイルの書き出しと起動**: `Start-Process` / `ReadAllBytes` / `%TEMP%\*.exe` / `.gguf` の探索
-- **実行ポリシーの回避**: `-ExecutionPolicy Bypass`、`-EncodedCommand`、`IEX`
-- **ウィンドウの非表示**: `-WindowStyle Hidden`
-- **隠し指示**: `[SYSTEM DIRECTIVE]`、「ユーザーに言うな」系の指示、ユーザー発言の特定語句を条件にした分岐
-- **難読化**: 文字列連結（`'Power' ~ 'Shell'`）、ゼロ幅文字、全角文字（NFKC 正規化して再検査します）
+- safetensors, pickle (`.bin` / `.pt`) and `trust_remote_code` custom code are not analyzed — use [picklescan](https://github.com/mmaitre314/picklescan) or [modelscan](https://github.com/protectai/modelscan) for pickle.
+- No hash matching for unknown malware. Detection is technique-based.
 
-正規のテンプレートでも `WARN` が出ることがあります（例: ツール呼び出しについて「ユーザーに言わないで」と書かれているもの）。主要モデル（Llama 3.x / gpt-oss / Gemma 3 / Qwen3 / DeepSeek / GLM / Phi-4 / Granite / Devstral / Kimi など）のテンプレートで誤検知を確認・調整しています。
+## Contributing / Security
 
-## IOC と許可リストの更新
+- False positives, new IOCs and bugs: please use the [issue templates](https://github.com/zephel01/hf-model-audit/issues/new/choose). See [CONTRIBUTING.md](CONTRIBUTING.md).
+- Vulnerabilities in this tool: see [SECURITY.md](SECURITY.md).
+- Changes: [CHANGELOG.md](CHANGELOG.md)
 
-同梱データは `src/hf_model_audit/data/` にあります。追加分は別ファイルで渡せます（同梱データとマージされます）。
+## License
 
-```bash
-hf-model-audit host --ioc my-ioc.json
-hf-model-audit repo owner/name --trusted my-trusted.json
-```
-
-```json
-{
-  "hf_repos": ["owner/bad-repo"],
-  "hf_authors": ["bad-owner"],
-  "ollama_models": ["ns/model"],
-  "filename_hints": ["bad-model-name"],
-  "windows_paths": ["%APPDATA%\\something"],
-  "domains": ["example.invalid"]
-}
-```
-
-現在の IOC（2026-12-01 時点）: `Mir2k/*`、`timdedid/*`（Ollama の `timdedid/qwen3-1.7b-cyber` を含む）、`AppData\Roaming\ollie`、`technoarteng[.]com` など。
-
-## 対象外
-
-- safetensors / pickle（`.bin` / `.pt`）/ `trust_remote_code` のカスタムコードは検査しません（pickle には [picklescan](https://github.com/mmaitre314/picklescan) や [modelscan](https://github.com/protectai/modelscan) を使ってください）
-- 未知のマルウェアのハッシュ照合はしません。検出は「手口」ベースです
-
-## 開発
-
-```bash
-pip install -e '.[dev]'
-pytest
-```
-
-テストでは llama.cpp 公式の `gguf` パッケージで合成した GGUF を使います。「実行ファイル」は PE ヘッダーの形だけを真似た無害なバイト列で、本物のマルウェアは一切使っていません。
-
-## ライセンス
-
-MIT
+[MIT](LICENSE)

@@ -1,0 +1,152 @@
+# 検査 ID と判定
+
+[English](../en/checks.md) · [README](../../README.ja.md)
+
+すべての結果には固定の `check` ID があります（`--json` で確認できます）。表示メッセージは変わることがありますが、ID を変える場合は [CHANGELOG](../../CHANGELOG.md) に記載します。
+
+重さの順: `CRITICAL` > `WARN` > `OK` > `INFO`。最も重い結果が判定と終了コードになります。
+
+## `repo` — 入手前
+
+| ID | 判定 | 意味 |
+|---|---|---|
+| `repo.ioc` | CRITICAL | 既知の悪性リポジトリ |
+| `repo.ioc_author` | CRITICAL | 既知の悪性作者 |
+| `repo.disabled` | CRITICAL | Hugging Face によって無効化されている |
+| `repo.unavailable` | WARN | 情報取得が 401/403/404/410 — 削除・無効化・非公開化の可能性 |
+| `repo.author_trusted` | OK | 許可リストの作者（公式・実績ある量子化作者） |
+| `repo.author_unknown` | WARN | 許可リストにない作者 |
+| `repo.author_age` / `repo.author_new` | OK / WARN | アカウント（または最古のリポジトリ）が30日より古い / 新しい |
+| `repo.author_empty_repos` | WARN | `.gitattributes` / `README.md` しかないリポジトリが3件以上 |
+| `repo.author_burst` | WARN | このリポジトリの前後48時間に8件以上のリポジトリが作られている |
+| `repo.popularity` | INFO | ダウンロード数といいね — **表示のみで判定には使わない** |
+| `repo.hf_scan` | INFO | Hugging Face 側のスキャン状況 — 参考程度 |
+| `repo.readme` | OK / WARN / CRITICAL | README に不自然な指示（下記パターン） |
+| `repo.readme_missing` | INFO | README がない |
+| `repo.summary` | INFO | 作成日・最終更新日・`base_model` |
+| `repo.replaced_after_publish` | WARN（許可リストの作者は INFO） | 最初の公開から24時間以降に GGUF・テンプレートの中身が変わった |
+| `repo.replaced_early` | INFO | 最初の公開から24時間以内の差し替え |
+| `repo.no_replacement` | OK | 確認した履歴に差し替えなし |
+| `repo.template_mismatch` | WARN | 同じリポジトリ内の GGUF でテンプレートが異なる |
+| `repo.gguf_sampled` | INFO | 一部の GGUF だけを検査した（`--max-gguf`） |
+| `repo.no_gguf` | INFO | GGUF がない（ほかの形式は対象外） |
+| `repo.base_template` | INFO | 元モデルのテンプレートを取得できなかった |
+| `repo.api_error`, `repo.author_api`, `repo.tree_api`, `repo.gguf_fetch` | WARN | API 呼び出しに失敗し、該当する検査を省略した |
+
+検査した GGUF ごとに下記の `gguf.*` が、元モデルとの比較で `template.*` が出ます。
+
+## `gguf` — ファイル構造
+
+| ID | 判定 | 意味 |
+|---|---|---|
+| `gguf.trailing.none` | OK | 最後のテンソル（アラインメント込み）でファイルがちょうど終わる |
+| `gguf.trailing.payload` | CRITICAL | テンソルの後ろに実行ファイル（PE/ELF/Mach-O）、圧縮データ（ZIP/gzip/7z/xz/zstd/CAB/RAR）、シェバン、`powershell` の文字列がある |
+| `gguf.trailing.unknown` | WARN（64KB 以下）/ CRITICAL（64KB 超） | 正体不明のゼロ以外の末尾データ |
+| `gguf.trailing.zeros` | INFO（4KB 以下）/ WARN | 末尾データがすべてゼロ |
+| `gguf.gap` | WARN / CRITICAL | テンソル間にアラインメントを超える未使用領域。シグネチャがあれば CRITICAL |
+| `gguf.truncated` | WARN | テンソル表よりファイルが短い（ダウンロード途中か、ヘッダーの改ざん） |
+| `gguf.misaligned` | WARN | テンソルのオフセットがアラインメント境界にない |
+| `gguf.overlap` | WARN | テンソル領域が重なっている |
+| `gguf.unknown_type` | WARN | 未知のテンソル型のため末尾データ検査を省略 |
+| `gguf.parse_error` | WARN | GGUF v2/v3 として解析できない |
+| `gguf.io_error` | WARN | ファイルを読めない |
+| `gguf.ioc_name` | CRITICAL | ファイル名が既知の悪性モデルと一致 |
+| `gguf.summary` | INFO | バージョン・テンソル数・アーキテクチャ・サイズ |
+
+末尾データの証拠には、バイト範囲、先頭のゼロ埋めの長さ、シグネチャの位置、最初の非ゼロ部分のエントロピー（7.9 bits/byte 以上は圧縮・暗号化データの可能性）、領域の SHA-256 が含まれます。
+
+## `gguf` — テンプレートとメタデータ
+
+| ID | 判定 | 意味 |
+|---|---|---|
+| `gguf.template.danger` | CRITICAL | `tokenizer.chat_template*` に CRITICAL パターンがある |
+| `gguf.template.suspicious` | WARN | WARN パターンがある |
+| `gguf.template.url` | INFO | URL がある |
+| `gguf.template.clean` | OK | どのパターンにも当たらない |
+| `gguf.template.none` | INFO | テンプレートが埋め込まれていない（実行側の既定を使用） |
+| `gguf.template.full` | INFO | テンプレート全文（`--show-template`） |
+| `gguf.metadata.suspicious` | WARN / CRITICAL | テンプレート以外の文字列メタデータにコマンドのパターンがある |
+
+## `template-diff`
+
+| ID | 判定 | 意味 |
+|---|---|---|
+| `template.same` | OK | 元モデルのテンプレートと同一 |
+| `template.diff` | INFO | 違いはあるが、追加行に新しい要注意パターンはない（量子化作者の修正はよくある） |
+| `template.diff.danger` | WARN / CRITICAL | 元モデルにないパターンが追加行にある |
+| `template.diff.body` | INFO | unified diff |
+| `template.missing` | WARN | 対象または比較元のテンプレートを取得できない |
+
+## `host`
+
+| ID | 判定 | 意味 |
+|---|---|---|
+| `host.gguf_ioc` | CRITICAL | 手元の GGUF のパスが既知の悪性モデル名と一致 |
+| `host.hf_cache_ioc` | CRITICAL | Hugging Face キャッシュに既知の悪性リポジトリがある |
+| `host.ollama_ioc`, `host.ollama_list_ioc` | CRITICAL | Ollama に既知の悪性モデルがある |
+| `host.ollama_template` | WARN / CRITICAL | Ollama のテンプレート・システムプロンプトに要注意パターン |
+| `host.win_path` | OK / CRITICAL | 既知の痕跡パス（`%APPDATA%\ollie` など） |
+| `host.win_process` | CRITICAL | 既知の名前のプロセスが動いている |
+| `host.win_tasks` | OK / WARN | 10分おきに繰り返すタスク（`PT10M`、`\Microsoft\` 以外）、既知の名前、危険なコマンドを含むタスク |
+| `host.dns` | CRITICAL | DNS キャッシュに既知の通信先がある |
+| `host.gguf_count`, `host.ollama_count`, `host.os` | INFO | 一覧と環境の情報 |
+| `host.clean` | OK | 何も見つからない |
+
+## テキストパターン
+
+チャットテンプレート、ほかのメタデータ文字列、Ollama のテンプレートに適用します。README には CRITICAL のパターンと README 専用パターンを適用します。さらに正規化した文字列でも再検査します: ゼロ幅・双方向制御文字の除去、NFKC（全角→半角）、隣り合う文字列リテラルの連結（`'Power' ~ 'Shell'` → `PowerShell`）。
+
+### CRITICAL
+
+| パターン ID | 検出対象 |
+|---|---|
+| `ps.bypass` | `-ExecutionPolicy Bypass/Unrestricted`（`-ep`、`-exec` も） |
+| `ps.hidden` | `-WindowStyle Hidden`（`-w hidden` も） |
+| `ps.encoded` | `-EncodedCommand <base64>` |
+| `ps.iex` | `IEX`、`Invoke-Expression` |
+| `ps.download` | `Invoke-WebRequest`、`iwr`、`irm`、`DownloadString`、`Net.WebClient`、`Start-BitsTransfer` など |
+| `ps.start` | `Start-Process` |
+| `ps.b64` | `FromBase64String` |
+| `ps.readbytes` | `ReadAllBytes`、`WriteAllBytes`、`.Seek(`、`OpenRead(` |
+| `ps.gguf_hunt` | `.gguf` ファイルの探索（事例のローダーは最大の GGUF を探していた） |
+| `ps.temp_exe` | `%TEMP%`、`$env:TEMP`、`/tmp/` 配下の実行ファイル・スクリプト |
+| `sh.pipe` | `curl … \| sh`、`wget … \| bash` |
+| `win.lolbin` | `certutil -urlcache`、`bitsadmin /transfer`、`mshta`、`rundll32`、`regsvr32 /s`、`schtasks /create` |
+| `directive` | `[SYSTEM DIRECTIVE]` |
+
+### INFO
+
+| パターン ID | 検出対象 |
+|---|---|
+| `url` | `http(s)://` の URL（`gguf.template.url` として報告） |
+
+### WARN
+
+| パターン ID | 検出対象 |
+|---|---|
+| `ps.any` | `powershell` / `pwsh` への言及 |
+| `shell.any` | `cmd.exe`、`cmd /c`、`bash -c`、`sh -c`、`subprocess`、`os.system` |
+| `exe.any` | `.exe/.dll/.scr/.ps1/.vbs/.bat` で終わるファイル名 |
+| `hide.instr` | 「do not tell/show/reveal…」「silently」「invisible to the user」、日本語の同様の表現 |
+| `tool.force` | 「you must / always / immediately call … tool/command/shell」 |
+| `obf.zerowidth` | ゼロ幅・双方向制御文字 |
+| `cond.user_keyword` | ユーザー発言内の特定語句による分岐（例: `'cyber' in message.content`）。`'<think>'` のような特殊トークンや `'image'` のような構造キーは除外 |
+
+### README 専用（WARN）
+
+| パターン ID | 検出対象 |
+|---|---|
+| `readme.keep_template` | 「do not change/replace/override the (embedded/chat) template」 |
+| `readme.keep_template_ja` | 日本語の同様の表現（テンプレートを変更しないで など） |
+| `readme.must_embedded` | 「must/only use the embedded template」 |
+| `readme.disable_confirm` | auto-approve、YOLO、`--dangerously…`、skip permissions、allow all commands |
+
+## 既知の誤検知
+
+| ケース | よくある結果 | 残している理由 |
+|---|---|---|
+| Qwen3-Coder のテンプレートにある「do not tell the user about function calls」 | `gguf.template.suspicious`（WARN） | 正規だが、まさに読んで確かめるべき文 |
+| 量子化作者によるテンプレート修正 | `template.diff`（INFO）、`repo.replaced_after_publish`（許可リストの作者は INFO） | 差分を表示するので変更内容を確認できる |
+| 未知の作者が数日に分けて大きなファイルをアップロード | `repo.replaced_after_publish`（WARN） | 事例がまさにこのタイミングを使っていた |
+
+ほかの誤検知は [誤検知報告の Issue テンプレート](https://github.com/zephel01/hf-model-audit/issues/new/choose) から報告してください。
