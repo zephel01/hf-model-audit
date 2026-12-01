@@ -1,20 +1,33 @@
 name: ci
 
+# push は main だけ。ブランチの変更は pull_request で1回だけ走らせる
+# （push と pull_request の二重実行で macOS ランナーの待ちが倍になっていたため）
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.13"]
+        # macOS ランナーは GitHub 側の混雑で取得できず cancelled になることが多いため1本に絞る
+        include:
+          - os: macos-latest
+            python: "3.13"
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
