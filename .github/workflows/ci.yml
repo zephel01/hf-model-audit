@@ -29,5 +29,7 @@ jobs:
           set +e
           hf-model-audit host --no-walk --history --json > host.json
           rc=$?
-          python -c "import json; r=json.load(open('host.json')); print(r['verdict'], len(r['findings']))"
+          set -e
+          # JSON が壊れていない（＝途中で落ちていない）ことを確認し、要約を出す
+          python -c "import json; r=json.load(open('host.json', encoding='utf-8')); print('verdict:', r['verdict']); [print(f['severity'], f['check'], f['title']) for f in r['findings'] if f['severity'] != 'INFO' or f['check'] == 'host.skipped']"
           [ "$rc" -le 2 ]

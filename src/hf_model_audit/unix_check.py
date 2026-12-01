@@ -66,6 +66,14 @@ def _read(p: Path, limit: int = 1 << 20) -> str | None:
         return None
 
 
+def _list_files(d: Path, pattern: str = "*") -> list[Path]:
+    """読めないフォルダ（権限なし）は空として扱う。"""
+    try:
+        return sorted(p for p in d.glob(pattern) if p.is_file())
+    except OSError:
+        return []
+
+
 def temp_kind(path: str) -> str | None:
     """'hard'（/tmp 等）/ 'soft'（macOS の TMPDIR）/ None。"""
     if not path or any(x in path for x in TEMP_EXCLUDE):
@@ -166,11 +174,10 @@ def check_cron(rep: Report, ioc: dict, os_name: str) -> None:
     for line in run(["crontab", "-l"]).splitlines():
         entries.append(("crontab -l", line, True))
     if os_name == "Linux":
-        files = [sys_path("etc/crontab")] + sorted(sys_path("etc/cron.d").glob("*"))
+        files = [sys_path("etc/crontab")] + _list_files(sys_path("etc/cron.d"))
         spool = [sys_path("var/spool/cron/crontabs"), sys_path("var/spool/cron")]
         for d in spool:
-            if d.is_dir():
-                files += sorted(p for p in d.iterdir() if p.is_file())
+            files += _list_files(d)
         for f in files:
             text = _read(f)
             if text:
@@ -206,7 +213,7 @@ def check_shell_rc(rep: Report, ioc: dict) -> None:
     files = [home() / f for f in RC_FILES] + [sys_path(f) for f in SYS_RC_FILES]
     pd = sys_path("etc/profile.d")
     if pd.is_dir():
-        files += sorted(pd.glob("*.sh"))
+        files += _list_files(pd, "*.sh")
     sus_c, n = [], 0
     for f in files:
         text = _read(f)
@@ -273,7 +280,11 @@ def check_processes(rep: Report, ioc: dict, os_name: str) -> None:
     procs: list[tuple[str, str, str, bool]] = []  # (pid, exe, args, deleted)
     if os_name == "Linux":
         proc = sys_path("proc")
-        for d in proc.glob("[0-9]*"):
+        try:
+            pids = list(proc.glob("[0-9]*"))
+        except OSError:
+            pids = []
+        for d in pids:
             try:
                 args = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace").strip()
             except OSError:
@@ -333,7 +344,7 @@ def check_launchd(rep: Report, ioc: dict) -> None:
     for d in dirs:
         if not d.is_dir():
             continue
-        for f in sorted(d.glob("*.plist")):
+        for f in _list_files(d, "*.plist"):
             try:
                 with open(f, "rb") as fh:
                     pl = plistlib.load(fh)
@@ -361,12 +372,21 @@ def check_launchd(rep: Report, ioc: dict) -> None:
     _emit(rep, "host.mac_launchd", "LaunchAgents / LaunchDaemons", n, sus_c, sus_w)
 
 
+def _safe(rep: Report, label: str, fn, *args) -> None:
+    """1つの検査が権限不足などで失敗しても、host 全体は止めない。"""
+    try:
+        fn(rep, *args)
+    except Exception as e:  # noqa: BLE001
+        rep.add("INFO", "host.skipped", f"{label} の検査を省略しました",
+                f"{type(e).__name__}: {e}"[:300])
+
+
 def check_macos(rep: Report, ioc: dict) -> None:
-    check_launchd(rep, ioc)
-    check_cron(rep, ioc, "Darwin")
-    check_shell_rc(rep, ioc)
-    check_temp_executables(rep, "Darwin")
-    check_processes(rep, ioc, "Darwin")
+    _safe(rep, "LaunchAgents / LaunchDaemons", check_launchd, ioc)
+    _safe(rep, "cron", check_cron, ioc, "Darwin")
+    _safe(rep, "シェル起動ファイル", check_shell_rc, ioc)
+    _safe(rep, "一時フォルダ", check_temp_executables, "Darwin")
+    _safe(rep, "プロセス", check_processes, ioc, "Darwin")
     rep.add("INFO", "host.mac_note", "ログイン項目（バックグラウンド項目）は対象外です",
             "システム設定 → 一般 → ログイン項目 で、見覚えのない項目がないか目で確認してください。")
 
@@ -387,7 +407,7 @@ def check_systemd(rep: Report, ioc: dict) -> None:
     for d, is_user in [(x, True) for x in user_dirs] + [(x, False) for x in sys_dirs]:
         if not d.is_dir():
             continue
-        for f in sorted(set(d.rglob("*.service")) | set(d.rglob("*.timer"))):
+        for f in sorted(set(_list_files(d, "**/*.service")) | set(_list_files(d, "**/*.timer"))):
             text = _read(f)
             if text is None:
                 continue
@@ -416,7 +436,7 @@ def check_autostart(rep: Report, ioc: dict) -> None:
     for d in dirs:
         if not d.is_dir():
             continue
-        for f in sorted(d.glob("*.desktop")):
+        for f in _list_files(d, "*.desktop"):
             text = _read(f) or ""
             n += 1
             for cmd in _unit_values(text, "Exec"):
@@ -438,10 +458,10 @@ def check_ld_preload(rep: Report) -> None:
 
 
 def check_linux(rep: Report, ioc: dict) -> None:
-    check_systemd(rep, ioc)
-    check_cron(rep, ioc, "Linux")
-    check_autostart(rep, ioc)
-    check_shell_rc(rep, ioc)
-    check_ld_preload(rep)
-    check_temp_executables(rep, "Linux")
-    check_processes(rep, ioc, "Linux")
+    _safe(rep, "systemd", check_systemd, ioc)
+    _safe(rep, "cron", check_cron, ioc, "Linux")
+    _safe(rep, "自動起動", check_autostart, ioc)
+    _safe(rep, "シェル起動ファイル", check_shell_rc, ioc)
+    _safe(rep, "ld.so.preload", check_ld_preload)
+    _safe(rep, "一時フォルダ", check_temp_executables, "Linux")
+    _safe(rep, "プロセス", check_processes, ioc, "Linux")

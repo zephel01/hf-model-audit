@@ -282,3 +282,22 @@ def test_check_host_dispatch(env, monkeypatch):
     host_check.check_host(walk_home=False, os_name="Darwin")
     host_check.check_host(walk_home=False, os_name="Linux", history=True)
     assert called == ["mac", "linux"]
+
+
+def test_permission_error_does_not_stop_host(env, monkeypatch):
+    """CI の Ubuntu で /var/spool/cron/crontabs が読めず落ちた不具合の回帰テスト。"""
+    def boom(*a, **k):
+        raise PermissionError(13, "Permission denied", "/var/spool/cron/crontabs")
+    monkeypatch.setattr(unix_check, "check_cron", boom)
+    rep = Report("host", "t")
+    unix_check.check_linux(rep, load_ioc())
+    assert ("INFO", "host.skipped") in _ids(rep)
+    assert ("OK", "host.linux_systemd") in _ids(rep)  # ほかの検査は続く
+
+
+def test_list_files_unreadable(tmp_path, monkeypatch):
+    d = tmp_path / "spool"
+    d.mkdir()
+    (d / "user").write_text("x")
+    monkeypatch.setattr(type(d), "glob", lambda self, pat: (_ for _ in ()).throw(PermissionError(13, "denied")))
+    assert unix_check._list_files(d) == []
