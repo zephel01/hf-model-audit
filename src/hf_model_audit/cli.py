@@ -66,6 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--no-walk", action="store_true", help="ホーム全体を歩かず既知のモデル置き場だけ見る")
     h.add_argument("--deep", action="store_true", help="見つけた GGUF すべてを gguf 検査する")
     h.add_argument("--tail-limit", type=_size, default=512 << 20)
+    h.add_argument("--history", action="store_true",
+                   help="シェル履歴（zsh / bash / fish / PowerShell）も検査する。該当行だけを表示")
     _common(h)
     return ap
 
@@ -161,7 +163,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "host":
             from .host_check import check_host
             rep = check_host(args.root, deep=args.deep, walk_home=not args.no_walk,
-                             tail_limit=args.tail_limit, ioc_extra=args.ioc)
+                             tail_limit=args.tail_limit, ioc_extra=args.ioc,
+                             history=args.history)
             return _emit([rep], args)
     except KeyboardInterrupt:
         return EXIT_ERROR

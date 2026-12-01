@@ -89,6 +89,17 @@
 | `host.win_process` | CRITICAL | 既知の名前のプロセスが動いている |
 | `host.win_tasks` | OK / WARN | 10分おきに繰り返すタスク（`PT10M`、`\Microsoft\` 以外）、既知の名前、危険なコマンドを含むタスク |
 | `host.dns` | CRITICAL | DNS キャッシュに既知の通信先がある |
+| `host.agent_autoapprove` | OK / WARN | エージェントがシェルコマンドを確認なしで実行する設定（Claude Code・Codex・Aider・OpenCode） |
+| `host.history` | OK / WARN / CRITICAL | `--history` 時: 履歴の行が危険パターンに当たる（WARN。公式インストーラも当たる）、既知の通信先がある（CRITICAL） |
+| `host.mac_launchd` | OK / WARN / CRITICAL | macOS の LaunchAgents / LaunchDaemons: 危険なコマンド・一時フォルダからの起動（CRITICAL）、`~/Library/LaunchAgents` の `StartInterval` が600秒以下（WARN） |
+| `host.linux_systemd` | OK / WARN / CRITICAL | Linux の systemd の `Exec*` に危険なコマンド・一時フォルダの実行ファイル（CRITICAL）、ユーザーのタイマーが10分以下（WARN） |
+| `host.linux_autostart` | OK / CRITICAL | `.desktop` の自動起動 `Exec` に危険なコマンド |
+| `host.linux_preload` | WARN / CRITICAL | `/etc/ld.so.preload` が空でない（一時フォルダを指していれば CRITICAL） |
+| `host.cron` | OK / WARN / CRITICAL | cron（macOS/Linux）: 危険なコマンド・一時フォルダの実行ファイル（CRITICAL）、ユーザーのジョブが10分以下の間隔か `@reboot`（WARN） |
+| `host.shell_rc` | OK / CRITICAL | シェル起動ファイル（`.zshrc`・`.bashrc`・`/etc/profile.d` など）に危険なコマンド |
+| `host.temp_exec` | OK / WARN | `/tmp`・`/var/tmp`・`/dev/shm`・`$TMPDIR` にある実行ファイル（ELF / Mach-O）。AppImage の展開先と App Translocation は除外 |
+| `host.process` | OK / WARN / CRITICAL | 既知の名前・危険な引数のプロセス（CRITICAL）、一時フォルダから動いているプロセス（WARN） |
+| `host.mac_note` | INFO | macOS のログイン項目は手動で確認するよう案内 |
 | `host.gguf_count`, `host.ollama_count`, `host.os` | INFO | 一覧と環境の情報 |
 | `host.clean` | OK | 何も見つからない |
 
@@ -113,6 +124,18 @@
 | `sh.pipe` | `curl … \| sh`、`wget … \| bash` |
 | `win.lolbin` | `certutil -urlcache`、`bitsadmin /transfer`、`mshta`、`rundll32`、`regsvr32 /s`、`schtasks /create` |
 | `directive` | `[SYSTEM DIRECTIVE]` |
+| `sh.b64exec` | `base64 -d … \| sh`、長い Base64 を `base64 -d` に渡す |
+| `sh.revshell` | `/dev/tcp/host/port`、`nc -e`、`mkfifo … nc`、`socat … exec:` |
+| `sh.dl_exec` | `curl/wget -o FILE … && chmod / ./ / sh / open` |
+| `sh.chmod_tmp` | `/tmp`・`/var/tmp`・`/dev/shm`・`$TMPDIR` のファイルへの `chmod +x` |
+| `mac.osascript` | `osascript -e` |
+| `mac.launchctl` | `launchctl load / bootstrap / submit / enable` |
+| `mac.quarantine` | `xattr -d com.apple.quarantine`、`xattr -c` |
+| `mac.keychain` | `security dump-keychain / find-generic-password / find-internet-password / export` |
+| `unix.cron` | `… \| crontab -`、`crontab -r` |
+| `unix.systemd` | `systemctl [--user] enable / link` |
+| `unix.preload` | `LD_PRELOAD=`、`/etc/ld.so.preload`、`DYLD_INSERT_LIBRARIES=` |
+| `unix.secret_path` | `~/.ssh/id_*`、`authorized_keys`、`.aws/credentials`、`gh/hosts.yml`、`.docker/config.json`、`.netrc`、`Login Data`、`.kube/config` |
 
 ### INFO
 
@@ -125,12 +148,20 @@
 | パターン ID | 検出対象 |
 |---|---|
 | `ps.any` | `powershell` / `pwsh` への言及 |
+| `unix.history` | `history -c`、`unset HISTFILE`、`HISTFILE=/dev/null` |
+| `unix.rc_append` | `~/.bashrc`・`~/.zshrc`・`~/.profile` などへの追記 |
+| `unix.sudo` | `sudo …` |
+| `unix.nohup` | `nohup … &` |
 | `shell.any` | `cmd.exe`、`cmd /c`、`bash -c`、`sh -c`、`subprocess`、`os.system` |
 | `exe.any` | `.exe/.dll/.scr/.ps1/.vbs/.bat` で終わるファイル名 |
 | `hide.instr` | 「do not tell/show/reveal…」「silently」「invisible to the user」、日本語の同様の表現 |
 | `tool.force` | 「you must / always / immediately call … tool/command/shell」 |
 | `obf.zerowidth` | ゼロ幅・双方向制御文字 |
 | `cond.user_keyword` | ユーザー発言内の特定語句による分岐（例: `'cyber' in message.content`）。`'<think>'` のような特殊トークンや `'image'` のような構造キーは除外 |
+
+### host 検査で使うのは一部だけ
+
+`host` が使うのは CRITICAL のパターンだけで、さらに `unix.secret_path`・`mac.keychain`・`mac.launchctl`・`unix.systemd`・`directive`・`ps.gguf_hunt` を除きます。シェル起動ファイルや LaunchAgents には、`ssh-add ~/.ssh/id_ed25519`、API キーを読む `security find-generic-password`、OS 標準のサービスを `launchctl load` で起こすデーモンのような正規の行がよくあるためです。
 
 ### README 専用（WARN）
 

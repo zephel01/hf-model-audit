@@ -89,6 +89,17 @@ Evidence for trailing data includes the byte range, length of leading zero paddi
 | `host.win_process` | CRITICAL | A process with a known name is running |
 | `host.win_tasks` | OK / WARN | Scheduled tasks repeating every 10 minutes (`PT10M`, outside `\Microsoft\`), with known names, or with dangerous commands |
 | `host.dns` | CRITICAL | DNS cache contains a known C2 domain |
+| `host.agent_autoapprove` | OK / WARN | An agent is configured to run shell commands without confirmation (Claude Code, Codex, Aider, OpenCode) |
+| `host.history` | OK / WARN / CRITICAL | `--history`: a history line matches a dangerous pattern (WARN — official installers also match) or a known domain (CRITICAL) |
+| `host.mac_launchd` | OK / WARN / CRITICAL | macOS LaunchAgents/Daemons: dangerous command or launch from a temp folder (CRITICAL), `StartInterval` ≤ 600 s in `~/Library/LaunchAgents` (WARN) |
+| `host.linux_systemd` | OK / WARN / CRITICAL | Linux systemd `Exec*` with a dangerous command or temp-folder binary (CRITICAL), user timer ≤ 10 min (WARN) |
+| `host.linux_autostart` | OK / CRITICAL | `.desktop` autostart `Exec` with a dangerous command |
+| `host.linux_preload` | WARN / CRITICAL | `/etc/ld.so.preload` is not empty (CRITICAL if it points to a temp folder) |
+| `host.cron` | OK / WARN / CRITICAL | cron (macOS/Linux): dangerous command or temp-folder binary (CRITICAL); user job every ≤ 10 min or `@reboot` (WARN) |
+| `host.shell_rc` | OK / CRITICAL | Shell rc files (`.zshrc`, `.bashrc`, `/etc/profile.d`, …) contain a dangerous command |
+| `host.temp_exec` | OK / WARN | Executables (ELF / Mach-O) inside `/tmp`, `/var/tmp`, `/dev/shm`, `$TMPDIR` (AppImage mounts and App Translocation are skipped) |
+| `host.process` | OK / WARN / CRITICAL | Running process with a known name or dangerous arguments (CRITICAL), or running from a temp folder (WARN) |
+| `host.mac_note` | INFO | Reminder to check macOS Login Items manually |
 | `host.gguf_count`, `host.ollama_count`, `host.os` | INFO | Inventory and platform notes |
 | `host.clean` | OK | Nothing found |
 
@@ -113,6 +124,18 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | `sh.pipe` | `curl … \| sh`, `wget … \| bash` |
 | `win.lolbin` | `certutil -urlcache`, `bitsadmin /transfer`, `mshta`, `rundll32`, `regsvr32 /s`, `schtasks /create` |
 | `directive` | `[SYSTEM DIRECTIVE]` |
+| `sh.b64exec` | `base64 -d … \| sh`, long Base64 piped into `base64 -d` |
+| `sh.revshell` | `/dev/tcp/host/port`, `nc -e`, `mkfifo … nc`, `socat … exec:` |
+| `sh.dl_exec` | `curl/wget -o FILE … && chmod / ./ / sh / open` |
+| `sh.chmod_tmp` | `chmod +x` on a file in `/tmp`, `/var/tmp`, `/dev/shm`, `$TMPDIR` |
+| `mac.osascript` | `osascript -e` |
+| `mac.launchctl` | `launchctl load / bootstrap / submit / enable` |
+| `mac.quarantine` | `xattr -d com.apple.quarantine`, `xattr -c` |
+| `mac.keychain` | `security dump-keychain / find-generic-password / find-internet-password / export` |
+| `unix.cron` | `… \| crontab -`, `crontab -r` |
+| `unix.systemd` | `systemctl [--user] enable / link` |
+| `unix.preload` | `LD_PRELOAD=`, `/etc/ld.so.preload`, `DYLD_INSERT_LIBRARIES=` |
+| `unix.secret_path` | `~/.ssh/id_*`, `authorized_keys`, `.aws/credentials`, `gh/hosts.yml`, `.docker/config.json`, `.netrc`, `Login Data`, `.kube/config` |
 
 ### INFO
 
@@ -125,12 +148,20 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | Pattern ID | Detects |
 |---|---|
 | `ps.any` | Any mention of `powershell` / `pwsh` |
+| `unix.history` | `history -c`, `unset HISTFILE`, `HISTFILE=/dev/null` |
+| `unix.rc_append` | Appending to `~/.bashrc`, `~/.zshrc`, `~/.profile`, … |
+| `unix.sudo` | `sudo …` |
+| `unix.nohup` | `nohup … &` |
 | `shell.any` | `cmd.exe`, `cmd /c`, `bash -c`, `sh -c`, `subprocess`, `os.system` |
 | `exe.any` | File names ending in `.exe/.dll/.scr/.ps1/.vbs/.bat` |
 | `hide.instr` | "do not tell/show/reveal…", "silently", "invisible to the user", Japanese equivalents |
 | `tool.force` | "you must / always / immediately call … tool/command/shell" |
 | `obf.zerowidth` | Zero-width or bidi control characters |
 | `cond.user_keyword` | Branching on a literal found in user content, e.g. `'cyber' in message.content` (special-token literals like `'<think>'` and structural keys like `'image'` are ignored) |
+
+### Host checks use a subset
+
+`host` applies only the CRITICAL patterns, minus `unix.secret_path`, `mac.keychain`, `mac.launchctl`, `unix.systemd`, `directive` and `ps.gguf_hunt`, because shell rc files and launch agents legitimately contain things like `ssh-add ~/.ssh/id_ed25519`, `security find-generic-password` for API keys, or a daemon that runs `launchctl load` on a system service.
 
 ### README only (WARN)
 

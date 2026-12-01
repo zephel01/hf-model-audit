@@ -66,7 +66,7 @@ flowchart LR
 | Before pull | `repo` | Publisher trust, account age, empty-repo bursts, README instructions, post-publish file swaps, remote GGUF header & trailing bytes, diff against base template |
 | After pull | `gguf`, `scan-dir` | Trailing / gap data (PE, ELF, Mach-O, archives, scripts), template & metadata patterns |
 | Compare | `template-diff` | Lines added to the template that the base model does not have |
-| On machine | `host` | Local GGUF files, HF cache, Ollama manifests **and template blobs**, Windows IOCs (paths, process, 10-minute tasks, DNS cache) |
+| On machine | `host` | Local GGUF files, HF cache, Ollama manifests **and template blobs**, agent auto-approve settings, persistence and processes on **Windows** (paths, 10-minute tasks, DNS cache), **macOS** (LaunchAgents/Daemons, cron, shell rc) and **Linux** (systemd, cron, autostart, `ld.so.preload`), optional shell history |
 
 ## Install
 
@@ -100,6 +100,7 @@ hf-model-audit template-diff ./model.gguf --base Qwen/Qwen3-1.7B
 
 # On machine: known model stores + IOCs (read-only)
 hf-model-audit host --deep
+hf-model-audit host --history   # also scan shell history (only matching lines are shown)
 ```
 
 > [!NOTE]
