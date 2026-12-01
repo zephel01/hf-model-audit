@@ -1,0 +1,17 @@
+{
+  "_comment": "公式または実績ある量子化作者の許可リスト（大文字小文字は無視）。ここに載っていても安全の保証ではなく、載っていなくても危険とは限りません。--trusted で追加できます。",
+  "official": [
+    "Qwen", "meta-llama", "google", "mistralai", "microsoft", "deepseek-ai", "openai",
+    "nvidia", "ibm-granite", "CohereForAI", "CohereLabs", "allenai", "tiiuae", "01-ai",
+    "THUDM", "zai-org", "moonshotai", "MiniMaxAI", "internlm", "baidu", "tencent",
+    "LiquidAI", "HuggingFaceTB", "stabilityai", "apple", "ai21labs", "openbmb",
+    "inclusionAI", "ByteDance-Seed", "XiaomiMiMo", "stepfun-ai", "swiss-ai", "pfnet",
+    "sbintuitions", "cyberagent", "llm-jp", "elyza", "tokyotech-llm", "rinna", "stockmark"
+  ],
+  "quantizers": [
+    "ggml-org", "unsloth", "bartowski", "lmstudio-community", "mradermacher",
+    "TheBloke", "QuantFactory", "MaziyarPanahi", "second-state", "NousResearch",
+    "mlx-community", "Intel", "RedHatAI", "neuralmagic", "ubergarm", "DevQuasar",
+    "gaianet", "dahara1", "mmnga"
+  ]
+}

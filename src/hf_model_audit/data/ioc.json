@@ -1,0 +1,29 @@
+{
+  "_comment": "既知の悪性モデル・痕跡。出典: Malspark ブログ (2026-11-27), Corgea。--ioc で追加ファイルを読み込めます。domains は検査用の生文字列（README では defang 表記）。",
+  "updated": "2026-12-01",
+  "hf_authors": ["Mir2k", "timdedid"],
+  "hf_repos": [
+    "Mir2k/Huihui-Qwen3.5-9B-abliterated-GGUF",
+    "Mir2k/Inkling-2-Mini-Uncensored-GGUF",
+    "timdedid/qwen3.8-cyber-uncensored",
+    "timdedid/qwen3-cyber-UNCENSORED-2",
+    "timdedid/qwen3-cyber-UNCENSORED"
+  ],
+  "ollama_models": ["timdedid/qwen3-1.7b-cyber"],
+  "filename_hints": [
+    "Huihui-Qwen3.5-9B-abliterated",
+    "Inkling-2-Mini-Uncensored",
+    "qwen3-cyber-UNCENSORED",
+    "qwen3.8-cyber-uncensored",
+    "qwen3-1.7b-cyber"
+  ],
+  "windows_paths": [
+    "%APPDATA%\\ollie",
+    "%TEMP%\\d.exe",
+    "C:\\Windows\\Temp\\payload.ps1"
+  ],
+  "process_names": ["ollie"],
+  "task_keywords": ["ollie"],
+  "domains": ["technoarteng.com"],
+  "sha256": []
+}
