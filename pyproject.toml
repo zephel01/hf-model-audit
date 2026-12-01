@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hf-model-audit"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Hugging Face / GGUF モデルの入手前・入手後・端末側セキュリティチェック（読み取り専用）"
 readme = "README.md"
 license = "MIT"
@@ -26,6 +26,12 @@ hf-model-audit = "hf_model_audit.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/zephel01/hf-model-audit"
+Documentation = "https://github.com/zephel01/hf-model-audit/tree/main/docs"
+Changelog = "https://github.com/zephel01/hf-model-audit/blob/main/CHANGELOG.md"
+Issues = "https://github.com/zephel01/hf-model-audit/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "hf_model_audit.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
