@@ -25,6 +25,8 @@ jobs:
       - run: hf-model-audit --version
       - name: host smoke test on the real OS (read-only, verdict ignored)
         shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
         run: |
           set +e
           hf-model-audit host --no-walk --history --json > host.json
