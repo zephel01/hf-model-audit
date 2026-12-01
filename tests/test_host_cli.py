@@ -21,6 +21,9 @@ def _fake_home(tmp_path, monkeypatch):
     monkeypatch.setattr("shutil.which", lambda *_: None)
     # CI の Windows ランナー自体のタスク等に左右されないよう、OS 固有チェックは別テストで扱う
     monkeypatch.setattr("hf_model_audit.host_check.IS_WIN", False)
+    # OS 固有チェックは test_unix.py で偽のファイルシステムを使って検証する
+    monkeypatch.setattr("hf_model_audit.unix_check.check_linux", lambda rep, ioc: None)
+    monkeypatch.setattr("hf_model_audit.unix_check.check_macos", lambda rep, ioc: None)
     return home
 
 

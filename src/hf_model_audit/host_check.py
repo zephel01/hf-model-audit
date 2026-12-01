@@ -280,10 +280,14 @@ def _check_windows(rep: Report, ioc: dict) -> None:
 
 
 def check_host(roots: list[str] | None = None, *, deep: bool = False, walk_home: bool = True,
-               tail_limit: int | None = 512 << 20, ioc_extra=None) -> Report:
+               tail_limit: int | None = 512 << 20, ioc_extra=None, history: bool = False,
+               os_name: str | None = None) -> Report:
+    from . import agent_check, unix_check
+
     rep = Report("host", platform.node() or "localhost")
     ioc = load_ioc(ioc_extra)
     rep.extra["platform"] = platform.platform()
+    os_name = os_name or ("Windows" if IS_WIN else platform.system())
     if roots:
         scan_roots = [Path(r) for r in roots]
     else:
@@ -291,11 +295,17 @@ def check_host(roots: list[str] | None = None, *, deep: bool = False, walk_home:
     _check_gguf_files(rep, ioc, [r for r in scan_roots if r.is_dir()], deep, tail_limit)
     _check_hf_cache(rep, ioc)
     _check_ollama(rep, ioc)
-    if IS_WIN:
+    agent_check.check_agent_settings(rep)
+    if history:
+        agent_check.check_history(rep, ioc)
+    if os_name == "Windows":
         _check_windows(rep, ioc)
+    elif os_name == "Darwin":
+        unix_check.check_macos(rep, ioc)
+    elif os_name == "Linux":
+        unix_check.check_linux(rep, ioc)
     else:
-        rep.add("INFO", "host.os", f"{platform.system()}: Windows 向け痕跡チェックは対象外です",
-                "記事のマルウェア本体は Windows 用です。ただしテンプレート経由の指示は OS を問いません。")
+        rep.add("INFO", "host.os", f"{os_name}: OS 固有の痕跡チェックは対象外です")
     if not any(f.severity in ("WARN", "CRITICAL") for f in rep.findings):
         rep.add("OK", "host.clean", "既知の悪性モデル・痕跡は見つかりませんでした")
     return rep
