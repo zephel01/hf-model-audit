@@ -1,0 +1,37 @@
+name: New IOC / 新しい IOC
+description: Report a malicious model, author, path or domain to add to the IOC list. / IOC に追加すべき悪性モデル・作者・パス・通信先
+labels: [ioc]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never attach malware samples.** Hashes and links to public analyses are enough.
+        **マルウェアの検体は添付しないでください。** ハッシュと公開分析へのリンクで十分です。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type / 種類
+      multiple: true
+      options: [Hugging Face repository, Hugging Face author, Ollama model, File name, Windows path, Process name, Scheduled task, Domain, SHA-256]
+    validations:
+      required: true
+  - type: textarea
+    id: indicators
+    attributes:
+      label: Indicators / 指標
+      description: One per line. Defang domains (example[.]com). / 1行に1つ。ドメインは defang してください
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Public source / 公開されている出典
+      placeholder: https://...
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Still reachable? / 現在も取得できるか
+      options: [Yes / はい, No (disabled/removed) / いいえ（無効化・削除済み）, Unknown / 不明]

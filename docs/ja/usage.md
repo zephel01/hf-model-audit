@@ -1,0 +1,121 @@
+# コマンドリファレンス
+
+[English](../en/usage.md) · [README](../../README.ja.md)
+
+```
+hf-model-audit [--version] <command> [options]
+```
+
+| コマンド | 段階 | 用途 |
+|---|---|---|
+| [`repo`](#repo) | 入手前 | Hugging Face のリポジトリを読み取り専用 API で検査 |
+| [`gguf`](#gguf) | 入手後 | 手元の GGUF ファイルを検査（複数可） |
+| [`scan-dir`](#scan-dir) | 入手後 | フォルダ配下の GGUF をすべて探して検査 |
+| [`template-diff`](#template-diff) | 比較 | チャットテンプレートを元モデルと比較 |
+| [`host`](#host) | 端末側 | この端末にある既知の悪性モデルと痕跡を確認 |
+
+## 共通オプション
+
+すべてのコマンドで使えます。
+
+| オプション | 説明 |
+|---|---|
+| `--json` | テキストの代わりに JSON で出力（[形式](json-output.md)） |
+| `-v`, `--verbose` | `INFO` の結果もすべて表示 |
+| `--no-color` | 色を付けない（`NO_COLOR=1` でも同じ） |
+| `--ioc FILE` | 同梱の IOC にマージする追加 JSON。複数指定可（[形式](ioc.md)） |
+
+## `repo`
+
+```bash
+hf-model-audit repo <owner/name | https://huggingface.co/owner/name> [options]
+```
+
+リポジトリのメタデータ、作者のプロフィールとモデル一覧、README、ファイル一覧、コミット履歴を取得します。GGUF は HTTP Range で**ヘッダーだけ**を取得し（通常 1ファイル 2〜8MB）、テンプレートと本来のファイルサイズを確認します。
+
+| オプション | 既定値 | 説明 |
+|---|---|---|
+| `--revision REV` | `main` | 検査するブランチ・タグ・コミット |
+| `--max-gguf N` | `6` | ヘッダーを取得する GGUF の数。小さいファイルと大きいファイルから順に選びます。`0` で全件 |
+| `--tail-limit SIZE` | `64M` | リモートで走査する末尾データ量の上限（`K`/`M`/`G` 指定可） |
+| `--no-base` | なし | モデルカードの `base_model` とのテンプレート比較をしない |
+| `--show-template` | なし | テンプレート全文と元モデルとの差分を表示（`-v` も有効になる） |
+| `--trusted FILE` | — | 追加の許可リスト JSON。複数指定可（[形式](ioc.md#許可リスト)） |
+
+所要時間の目安は `HF_TOKEN` ありで 5〜15 秒です。トークンなしだと Hugging Face が `429` を返すことがあり、その場合は `retryAfter` の秒数だけ待ちます。
+
+## `gguf`
+
+```bash
+hf-model-audit gguf <file.gguf> [<file.gguf> ...] [options]
+```
+
+| オプション | 既定値 | 説明 |
+|---|---|---|
+| `--show-template` | なし | 埋め込まれたチャットテンプレートをすべて全文表示 |
+| `--tail-limit SIZE` | 無制限 | 走査する末尾データ量の上限 |
+
+ヘッダーとテンソル表だけを読み、最後のテンソルより後ろの領域（とテンソル間の説明のつかない隙間）を走査します。ファイル名が既知の悪性モデルと一致した場合は、中身に問題がなくても `CRITICAL` になります。
+
+## `scan-dir`
+
+```bash
+hf-model-audit scan-dir <dir> [<dir> ...] [--tail-limit SIZE]
+```
+
+`*.gguf` を再帰的に探し（`node_modules`、`.git`、仮想環境などは除外）、それぞれに `gguf` 検査を実行します。`--json` ではレポートの配列を出力します。
+
+## `template-diff`
+
+```bash
+hf-model-audit template-diff <target> --base <base>
+```
+
+`<target>` と `<base>` には次のどれでも指定できます。
+
+- ローカルの `.gguf`（`tokenizer.chat_template` を使用）
+- ローカルの `.jinja` / `tokenizer_config.json` / `chat_template.json`
+- Hugging Face のリポジトリ（`owner/name`）— GGUF メタデータ、`chat_template.jinja`、`tokenizer_config.json`、`chat_template.json` の順に探します
+
+一致すれば `OK`、違いがあれば `INFO`、**元モデルに対して追加された行**に元モデルにない要注意パターンがあれば `WARN` / `CRITICAL` です。unified diff は常に表示します。
+
+## `host`
+
+```bash
+hf-model-audit host [--root DIR ...] [--no-walk] [--deep] [--tail-limit SIZE]
+```
+
+| オプション | 既定値 | 説明 |
+|---|---|---|
+| `--root DIR` | ホーム + 既知の置き場 | GGUF を探すフォルダ。複数指定可 |
+| `--no-walk` | なし | 既知のモデル置き場だけを見る（速い） |
+| `--deep` | なし | 見つけた GGUF すべてに `gguf` 検査を実行 |
+| `--tail-limit SIZE` | `512M` | `--deep` 時に1ファイルあたり走査する末尾データ量の上限 |
+
+既知のモデル置き場: Hugging Face キャッシュ（`$HF_HUB_CACHE`、`$HF_HOME/hub`）、LM Studio（`~/.lmstudio/models`、`~/.cache/lm-studio/models`）、llama.cpp キャッシュ、GPT4All、Jan、Ollama（`$OLLAMA_MODELS`、`~/.ollama/models`、`/usr/share/ollama/.ollama/models`）。
+
+Windows ではさらに、読み取りのみのコマンドを実行します: パスの存在確認、`tasklist`、`Get-ScheduledTask`（PowerShell 経由）、`ipconfig /displaydns`。
+
+> [!NOTE]
+> `host` は何も削除・停止しません。痕跡が見つかったら証拠として残し、[インシデント対応](incident-response.md) に従ってください。
+
+## 環境変数
+
+| 変数 | 用途 |
+|---|---|
+| `HF_TOKEN` / `HUGGING_FACE_HUB_TOKEN` | Hugging Face API トークン（読み取り権限で十分）。なければ `$HF_HOME/token` を使用 |
+| `HF_ENDPOINT` | 別の Hub エンドポイント（ミラー、自前ホスト） |
+| `HF_HOME`, `HF_HUB_CACHE` | `host` が見る Hugging Face キャッシュの場所 |
+| `OLLAMA_MODELS` | `host` が見る Ollama モデルの場所 |
+| `NO_COLOR` | 色を付けない |
+
+## 終了コード
+
+| コード | 意味 |
+|---|---|
+| 0 | 最も重い結果が `OK` / `INFO` |
+| 1 | 最も重い結果が `WARN` |
+| 2 | 最も重い結果が `CRITICAL` |
+| 3 | エラー（通信・API・中断） |
+
+複数ファイルの場合は最も大きいコードを返します。

@@ -1,0 +1,38 @@
+name: False positive / 誤検知
+description: A legitimate model or file was flagged WARN/CRITICAL. / 正規のモデル・ファイルが WARN/CRITICAL になった
+labels: [false-positive]
+body:
+  - type: input
+    id: target
+    attributes:
+      label: Repository or file / リポジトリまたはファイル
+      placeholder: owner/name  or  model.Q4_K_M.gguf (with download URL)
+    validations:
+      required: true
+  - type: input
+    id: check
+    attributes:
+      label: Check ID(s) / 検査 ID
+      description: From `--json`, e.g. `gguf.template.suspicious`. See docs/en/checks.md.
+      placeholder: gguf.template.suspicious
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence shown / 表示された根拠
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it legitimate? / 正規だと判断した理由
+      description: e.g. official template, explanation from the publisher / 公式テンプレートと同一、配布元の説明 など
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / バージョン
+      description: "`hf-model-audit --version`"

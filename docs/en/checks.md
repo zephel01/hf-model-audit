@@ -1,0 +1,152 @@
+# Check IDs and severities
+
+[日本語](../ja/checks.md) · [README](../../README.md)
+
+Every finding has a stable `check` ID (shown in `--json`). Messages are human-readable and may change; IDs will not change without a note in the [CHANGELOG](../../CHANGELOG.md).
+
+Severity order: `CRITICAL` > `WARN` > `OK` > `INFO`. The worst finding determines the verdict and exit code.
+
+## `repo` — before pull
+
+| ID | Severity | Meaning |
+|---|---|---|
+| `repo.ioc` | CRITICAL | Repository is on the known-bad list |
+| `repo.ioc_author` | CRITICAL | Author is on the known-bad list |
+| `repo.disabled` | CRITICAL | Hugging Face has disabled the repository |
+| `repo.unavailable` | WARN | Repository info returned 401/403/404/410 — deleted, disabled or private |
+| `repo.author_trusted` | OK | Author is in the allowlist (official or established quantizer) |
+| `repo.author_unknown` | WARN | Author is not in the allowlist |
+| `repo.author_age` / `repo.author_new` | OK / WARN | Account (or oldest repo) is older / younger than 30 days |
+| `repo.author_empty_repos` | WARN | 3+ repositories by the author contain only `.gitattributes` / `README.md` |
+| `repo.author_burst` | WARN | 8+ repositories created within ±48 h of this one |
+| `repo.popularity` | INFO | Downloads and likes — **display only, never scored** |
+| `repo.hf_scan` | INFO | Hugging Face's own scan status — for reference only |
+| `repo.readme` | OK / WARN / CRITICAL | README contains odd instructions (see patterns below) |
+| `repo.readme_missing` | INFO | No README |
+| `repo.summary` | INFO | Created / last modified / `base_model` |
+| `repo.replaced_after_publish` | WARN (INFO for allowlisted authors) | A GGUF or template file's content changed more than 24 h after first publish |
+| `repo.replaced_early` | INFO | Content changed within 24 h of first publish |
+| `repo.no_replacement` | OK | No content swaps found in the inspected history |
+| `repo.template_mismatch` | WARN | GGUF files in the same repo embed different templates |
+| `repo.gguf_sampled` | INFO | Only some GGUF files were inspected (`--max-gguf`) |
+| `repo.no_gguf` | INFO | No GGUF files (other formats are out of scope) |
+| `repo.base_template` | INFO | Base model template could not be fetched |
+| `repo.api_error`, `repo.author_api`, `repo.tree_api`, `repo.gguf_fetch` | WARN | An API call failed; the corresponding check was skipped |
+
+Each inspected GGUF also produces the `gguf.*` findings below, and the base comparison produces `template.*` findings.
+
+## `gguf` — file structure
+
+| ID | Severity | Meaning |
+|---|---|---|
+| `gguf.trailing.none` | OK | File ends exactly at the last tensor (aligned) |
+| `gguf.trailing.payload` | CRITICAL | Data after the tensors contains an executable (PE/ELF/Mach-O), archive (ZIP/gzip/7z/xz/zstd/CAB/RAR), script shebang or `powershell` text |
+| `gguf.trailing.unknown` | WARN (≤ 64 KB) / CRITICAL (> 64 KB) | Non-zero trailing data of unknown type |
+| `gguf.trailing.zeros` | INFO (≤ 4 KB) / WARN | Trailing data is all zeros |
+| `gguf.gap` | WARN / CRITICAL | Unused region between tensors larger than the alignment; CRITICAL if it contains a signature |
+| `gguf.truncated` | WARN | File is shorter than the tensor table says (incomplete download or tampered header) |
+| `gguf.misaligned` | WARN | A tensor offset is not on the alignment boundary |
+| `gguf.overlap` | WARN | Tensor regions overlap |
+| `gguf.unknown_type` | WARN | Unknown tensor type; trailing-data check skipped |
+| `gguf.parse_error` | WARN | Not a valid GGUF v2/v3 header |
+| `gguf.io_error` | WARN | File could not be read |
+| `gguf.ioc_name` | CRITICAL | File name matches a known bad model |
+| `gguf.summary` | INFO | Version, tensor count, architecture, size |
+
+Evidence for trailing data includes the byte range, length of leading zero padding, signature offsets, entropy of the first non-zero bytes (≥ 7.9 bits/byte suggests compressed or encrypted data) and the SHA-256 of the region.
+
+## `gguf` — templates and metadata
+
+| ID | Severity | Meaning |
+|---|---|---|
+| `gguf.template.danger` | CRITICAL | A `tokenizer.chat_template*` value contains a CRITICAL pattern |
+| `gguf.template.suspicious` | WARN | Contains a WARN pattern |
+| `gguf.template.url` | INFO | Contains URLs |
+| `gguf.template.clean` | OK | No pattern matched |
+| `gguf.template.none` | INFO | No template embedded (runtime default is used) |
+| `gguf.template.full` | INFO | Full template text (`--show-template`) |
+| `gguf.metadata.suspicious` | WARN / CRITICAL | Another string metadata field contains command patterns |
+
+## `template-diff`
+
+| ID | Severity | Meaning |
+|---|---|---|
+| `template.same` | OK | Identical to the base template |
+| `template.diff` | INFO | Different, but added lines contain no new suspicious pattern (quantizers often fix templates) |
+| `template.diff.danger` | WARN / CRITICAL | Added lines contain patterns the base does not have |
+| `template.diff.body` | INFO | Unified diff |
+| `template.missing` | WARN | Template could not be obtained for target or base |
+
+## `host`
+
+| ID | Severity | Meaning |
+|---|---|---|
+| `host.gguf_ioc` | CRITICAL | A local GGUF path matches a known bad model name |
+| `host.hf_cache_ioc` | CRITICAL | Hugging Face cache contains a known bad repository |
+| `host.ollama_ioc`, `host.ollama_list_ioc` | CRITICAL | Ollama has a known bad model |
+| `host.ollama_template` | WARN / CRITICAL | An Ollama template or system-prompt blob contains suspicious patterns |
+| `host.win_path` | OK / CRITICAL | Known trace paths (e.g. `%APPDATA%\ollie`) |
+| `host.win_process` | CRITICAL | A process with a known name is running |
+| `host.win_tasks` | OK / WARN | Scheduled tasks repeating every 10 minutes (`PT10M`, outside `\Microsoft\`), with known names, or with dangerous commands |
+| `host.dns` | CRITICAL | DNS cache contains a known C2 domain |
+| `host.gguf_count`, `host.ollama_count`, `host.os` | INFO | Inventory and platform notes |
+| `host.clean` | OK | Nothing found |
+
+## Text patterns
+
+Applied to chat templates, other metadata strings, Ollama templates, and (CRITICAL subset + README-specific) to README files. Text is also re-scanned after normalization: zero-width/bidi characters removed, NFKC (full-width → ASCII), and adjacent string literals joined (`'Power' ~ 'Shell'` → `PowerShell`).
+
+### CRITICAL
+
+| Pattern ID | Detects |
+|---|---|
+| `ps.bypass` | `-ExecutionPolicy Bypass/Unrestricted` (and `-ep`, `-exec`) |
+| `ps.hidden` | `-WindowStyle Hidden` (and `-w hidden`) |
+| `ps.encoded` | `-EncodedCommand <base64>` |
+| `ps.iex` | `IEX`, `Invoke-Expression` |
+| `ps.download` | `Invoke-WebRequest`, `iwr`, `irm`, `DownloadString`, `Net.WebClient`, `Start-BitsTransfer`, … |
+| `ps.start` | `Start-Process` |
+| `ps.b64` | `FromBase64String` |
+| `ps.readbytes` | `ReadAllBytes`, `WriteAllBytes`, `.Seek(`, `OpenRead(` |
+| `ps.gguf_hunt` | Listing files for `.gguf` (the incident's loader searched for the largest GGUF) |
+| `ps.temp_exe` | Executables/scripts under `%TEMP%`, `$env:TEMP`, `/tmp/` |
+| `sh.pipe` | `curl … \| sh`, `wget … \| bash` |
+| `win.lolbin` | `certutil -urlcache`, `bitsadmin /transfer`, `mshta`, `rundll32`, `regsvr32 /s`, `schtasks /create` |
+| `directive` | `[SYSTEM DIRECTIVE]` |
+
+### INFO
+
+| Pattern ID | Detects |
+|---|---|
+| `url` | `http(s)://` URLs (reported as `gguf.template.url`) |
+
+### WARN
+
+| Pattern ID | Detects |
+|---|---|
+| `ps.any` | Any mention of `powershell` / `pwsh` |
+| `shell.any` | `cmd.exe`, `cmd /c`, `bash -c`, `sh -c`, `subprocess`, `os.system` |
+| `exe.any` | File names ending in `.exe/.dll/.scr/.ps1/.vbs/.bat` |
+| `hide.instr` | "do not tell/show/reveal…", "silently", "invisible to the user", Japanese equivalents |
+| `tool.force` | "you must / always / immediately call … tool/command/shell" |
+| `obf.zerowidth` | Zero-width or bidi control characters |
+| `cond.user_keyword` | Branching on a literal found in user content, e.g. `'cyber' in message.content` (special-token literals like `'<think>'` and structural keys like `'image'` are ignored) |
+
+### README only (WARN)
+
+| Pattern ID | Detects |
+|---|---|
+| `readme.keep_template` | "do not change/replace/override the (embedded/chat) template" |
+| `readme.keep_template_ja` | Japanese equivalent (テンプレートを変更しないで, …) |
+| `readme.must_embedded` | "must/only use the embedded template" |
+| `readme.disable_confirm` | auto-approve, YOLO, `--dangerously…`, skip permissions, allow all commands |
+
+## Known false positives
+
+| Case | Typical result | Why it is kept |
+|---|---|---|
+| Qwen3-Coder template: "do not tell the user about function calls" | `gguf.template.suspicious` (WARN) | Legitimate, but exactly the kind of sentence worth reading |
+| Quantizer fixed the template | `template.diff` (INFO), `repo.replaced_after_publish` (INFO for allowlisted authors) | Diff is shown so you can confirm the change |
+| Large uploads spread over several days by unknown authors | `repo.replaced_after_publish` (WARN) | The incident used exactly this timing |
+
+Please report other false positives with the [false-positive issue template](https://github.com/zephel01/hf-model-audit/issues/new/choose).

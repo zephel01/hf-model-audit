@@ -1,0 +1,121 @@
+# Command reference
+
+[日本語](../ja/usage.md) · [README](../../README.md)
+
+```
+hf-model-audit [--version] <command> [options]
+```
+
+| Command | Phase | Purpose |
+|---|---|---|
+| [`repo`](#repo) | Before pull | Inspect a Hugging Face repository through the read-only API |
+| [`gguf`](#gguf) | After pull | Inspect one or more local GGUF files |
+| [`scan-dir`](#scan-dir) | After pull | Find and inspect every GGUF under directories |
+| [`template-diff`](#template-diff) | Compare | Diff a chat template against the base model |
+| [`host`](#host) | On machine | Look for known bad models and traces on this computer |
+
+## Common options
+
+Available on every command.
+
+| Option | Description |
+|---|---|
+| `--json` | Print machine-readable JSON instead of text ([format](json-output.md)) |
+| `-v`, `--verbose` | Also print every `INFO` finding |
+| `--no-color` | Disable ANSI colors (also honored: `NO_COLOR=1`) |
+| `--ioc FILE` | Extra IOC JSON merged with the bundled list. Repeatable ([format](ioc.md)) |
+
+## `repo`
+
+```bash
+hf-model-audit repo <owner/name | https://huggingface.co/owner/name> [options]
+```
+
+Fetches repository metadata, the author's profile and model list, README, file tree and commit history. For GGUF files it downloads **only the header** with HTTP Range requests (usually 2–8 MB per file) and checks the template and the exact expected file size.
+
+| Option | Default | Description |
+|---|---|---|
+| `--revision REV` | `main` | Branch, tag or commit to inspect |
+| `--max-gguf N` | `6` | Number of GGUF files whose headers are fetched. Smallest and largest files are sampled first. `0` = all |
+| `--tail-limit SIZE` | `64M` | Upper bound of trailing data scanned remotely (`K`/`M`/`G` suffixes) |
+| `--no-base` | off | Skip the template comparison with `base_model` from the model card |
+| `--show-template` | off | Print full templates and the diff against the base model (implies `-v`) |
+| `--trusted FILE` | — | Extra allowlist JSON. Repeatable ([format](ioc.md#allowlist)) |
+
+Typical run time: 5–15 s with `HF_TOKEN`. Without a token, Hugging Face may answer `429` and the tool waits for the `retryAfter` value.
+
+## `gguf`
+
+```bash
+hf-model-audit gguf <file.gguf> [<file.gguf> ...] [options]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--show-template` | off | Print every embedded chat template in full |
+| `--tail-limit SIZE` | unlimited | Upper bound of trailing data to scan |
+
+The parser reads only the header and tensor table, then scans the region after the last tensor (and any unexplained gaps between tensors). File names that match a known bad model are reported as `CRITICAL` even if the content looks clean.
+
+## `scan-dir`
+
+```bash
+hf-model-audit scan-dir <dir> [<dir> ...] [--tail-limit SIZE]
+```
+
+Recursively finds `*.gguf` (skipping `node_modules`, `.git`, virtualenvs, …) and runs the `gguf` checks on each. With `--json` the output is a list of reports.
+
+## `template-diff`
+
+```bash
+hf-model-audit template-diff <target> --base <base>
+```
+
+`<target>` and `<base>` can each be:
+
+- a local `.gguf` file (uses `tokenizer.chat_template`)
+- a local `.jinja` / `tokenizer_config.json` / `chat_template.json`
+- a Hugging Face repository (`owner/name`) — resolved from GGUF metadata, `chat_template.jinja`, `tokenizer_config.json` or `chat_template.json`, in that order
+
+The result is `OK` if identical, `INFO` if different, and `WARN`/`CRITICAL` when **lines added relative to the base** contain suspicious patterns that the base does not have. The unified diff is always printed.
+
+## `host`
+
+```bash
+hf-model-audit host [--root DIR ...] [--no-walk] [--deep] [--tail-limit SIZE]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--root DIR` | home + known stores | Directories to walk for GGUF files. Repeatable |
+| `--no-walk` | off | Only look at known model stores (fast) |
+| `--deep` | off | Run the full `gguf` check on every GGUF found |
+| `--tail-limit SIZE` | `512M` | Upper bound of trailing data scanned per file with `--deep` |
+
+Known model stores: Hugging Face cache (`$HF_HUB_CACHE`, `$HF_HOME/hub`), LM Studio (`~/.lmstudio/models`, `~/.cache/lm-studio/models`), llama.cpp cache, GPT4All, Jan, Ollama (`$OLLAMA_MODELS`, `~/.ollama/models`, `/usr/share/ollama/.ollama/models`).
+
+On Windows it additionally runs read-only queries: path existence, `tasklist`, `Get-ScheduledTask` (via PowerShell) and `ipconfig /displaydns`.
+
+> [!NOTE]
+> `host` never deletes or stops anything. If it finds traces, keep them as evidence and follow [incident response](incident-response.md).
+
+## Environment variables
+
+| Variable | Used for |
+|---|---|
+| `HF_TOKEN` / `HUGGING_FACE_HUB_TOKEN` | Hugging Face API token (read scope is enough). Falls back to `$HF_HOME/token` |
+| `HF_ENDPOINT` | Alternative Hub endpoint (mirrors, self-hosted) |
+| `HF_HOME`, `HF_HUB_CACHE` | Location of the Hugging Face cache for `host` |
+| `OLLAMA_MODELS` | Location of Ollama models for `host` |
+| `NO_COLOR` | Disable colors |
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Worst finding is `OK` / `INFO` |
+| 1 | Worst finding is `WARN` |
+| 2 | Worst finding is `CRITICAL` |
+| 3 | Error (network, API, interrupted) |
+
+For multiple files, the highest code wins.

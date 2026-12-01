@@ -1,0 +1,40 @@
+name: Bug report / バグ報告
+description: The tool crashed, hung, or behaved unexpectedly. / ツールが落ちた・止まった・想定外の動作をした
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do **not** attach live malware. / 本物のマルウェアは添付しないでください。
+        For vulnerabilities in this tool, use [Security Advisories](https://github.com/zephel01/hf-model-audit/security/advisories/new). / ツール自体の脆弱性は Security Advisories へ。
+  - type: input
+    id: version
+    attributes:
+      label: Version / バージョン
+      description: "`hf-model-audit --version`"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options: [Windows, macOS, Linux, Other]
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command / 実行したコマンド
+      placeholder: hf-model-audit repo owner/name
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output / 出力
+      description: Paste the output or traceback (`--json` is welcome). / 出力やトレースバック（`--json` 歓迎）
+      render: text
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / 期待した動作
