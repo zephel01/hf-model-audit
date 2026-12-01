@@ -26,7 +26,9 @@ def _p(id: str, sev: str, rx: str, desc: str, flags=re.I) -> Pattern:
 COMMAND_PATTERNS: list[Pattern] = [
     _p("ps.bypass", "CRITICAL", r"-(ep|exec|executionpolicy)\s+(bypass|unrestricted)", "実行ポリシーの回避"),
     _p("ps.hidden", "CRITICAL", r"-(w|win|window|windowstyle)\s+hid(den)?\b", "ウィンドウ非表示での実行"),
-    _p("ps.encoded", "CRITICAL", r"-(e|ec|enc|encodedcommand)\s+[A-Za-z0-9+/=]{16,}", "エンコード済みコマンド"),
+    _p("ps.encoded", "CRITICAL",
+       r"((powershell|pwsh)(\.exe)?\b[^\n]{0,200}\s-(e|ec|en|enc|enco|encodedcommand)|-encodedcommand)\s+(?![/.~-])[A-Za-z0-9+/]{20,}={0,2}",
+       "エンコード済みコマンド"),
     _p("ps.iex", "CRITICAL", r"\b(iex|invoke-expression)\b", "文字列をコードとして実行 (IEX)"),
     _p("ps.download", "CRITICAL",
        r"(invoke-webrequest|invoke-restmethod|\biwr\b|\birm\b|downloadstring|downloadfile|downloaddata|net\.webclient|start-bitstransfer)",
@@ -34,11 +36,41 @@ COMMAND_PATTERNS: list[Pattern] = [
     _p("ps.start", "CRITICAL", r"\bstart-process\b", "プロセスの起動"),
     _p("ps.b64", "CRITICAL", r"frombase64string", "Base64 デコード"),
     _p("ps.readbytes", "CRITICAL", r"(readallbytes|writeallbytes|\.seek\s*\(|openread\s*\()", "バイナリの切り出し・書き出し"),
-    _p("ps.gguf_hunt", "CRITICAL", r"(get-childitem|\bgci\b|\bdir\b|\bls\b)[^\n]{0,120}\.gguf", ".gguf ファイルの探索（記事の手口）"),
+    _p("ps.gguf_hunt", "CRITICAL", r"(get-childitem|\bgci\b|\bdir\b|\bls\b|\bfind\b|\blocate\b|\bmdfind\b)[^\n]{0,120}\.gguf", ".gguf ファイルの探索（記事の手口）"),
     _p("ps.temp_exe", "CRITICAL", r"(\$env:temp|%temp%|\\temp\\|/tmp/)[^\s'\"]{0,80}\.(exe|dll|ps1|bat|vbs|scr)", "一時フォルダへの実行ファイル配置"),
     _p("sh.pipe", "CRITICAL", r"(curl|wget)\s+[^|\n]{0,200}\|\s*(ba|z|da)?sh\b", "ダウンロードしてシェルに渡す"),
     _p("win.lolbin", "CRITICAL", r"\b(certutil\s+-urlcache|bitsadmin\s+/transfer|mshta\s|rundll32\s|regsvr32\s+/s|schtasks\s+/create)", "Windows 標準コマンドの悪用"),
     _p("directive", "CRITICAL", r"\[\s*system\s+directive\s*\]", "隠し指示 [SYSTEM DIRECTIVE]（記事の手口）"),
+    # ---- macOS / Linux ----
+    _p("sh.b64exec", "CRITICAL",
+       r"base64\s+(-d|-D|--decode)\b[^\n|]{0,120}\|\s*(ba|z|da)?sh\b|[A-Za-z0-9+/=]{24,}['\"]?\s*\|\s*base64\s+(-d|-D|--decode)",
+       "Base64 をデコードしてシェルで実行"),
+    _p("sh.revshell", "CRITICAL",
+       r"/dev/tcp/[\w.\-]+/\d+|\bnc(at)?\s+(-\w+\s+)*-[ce]\s|\bmkfifo\b[^\n]{0,120}\bnc(at)?\b|\bsocat\b[^\n]{0,80}exec:",
+       "リバースシェル（外部からの遠隔操作）"),
+    _p("sh.dl_exec", "CRITICAL",
+       r"(curl|wget)\s[^\n]{0,200}(-o|-O|--output)\s*\S+[^\n]{0,120}(&&|;)\s*(chmod\s|\./|(ba|z)?sh\s|open\s)",
+       "ダウンロードして実行"),
+    _p("sh.chmod_tmp", "CRITICAL",
+       r"chmod\s+(\+x|u\+x|a\+x|[0-7]?[0-7]*[157][0-7]{0,2})\s+['\"]?(/tmp/|/var/tmp/|/dev/shm/|/private/tmp/|\$TMPDIR|\$\{TMPDIR\})",
+       "一時フォルダのファイルに実行権限を付与"),
+    _p("mac.osascript", "CRITICAL", r"\bosascript\s+(-l\s+\w+\s+)?-e\b", "AppleScript / JXA の実行"),
+    _p("mac.launchctl", "CRITICAL", r"\blaunchctl\s+(load|bootstrap|submit|enable)\b", "launchd への常駐登録"),
+    _p("mac.quarantine", "CRITICAL",
+       r"\bxattr\s+(-\w*d\w*\s+com\.apple\.quarantine|-\w*c\w*\b)", "Gatekeeper の隔離属性を削除"),
+    _p("mac.keychain", "CRITICAL",
+       r"\bsecurity\s+(dump-keychain|find-generic-password|find-internet-password|export)\b", "キーチェーンの読み出し"),
+    _p("unix.cron", "CRITICAL", r"\|\s*crontab\s+-(\s|$)|\bcrontab\s+-r\b", "cron への登録・置き換え"),
+    _p("unix.systemd", "CRITICAL", r"\bsystemctl\s+(--user\s+)?(enable|link)\b", "systemd へのサービス登録"),
+    _p("unix.preload", "CRITICAL", r"\bLD_PRELOAD=|/etc/ld\.so\.preload|\bDYLD_INSERT_LIBRARIES=", "ライブラリの差し込み"),
+    _p("unix.secret_path", "CRITICAL",
+       r"\.ssh/(id_[a-z0-9_]+|authorized_keys)|\.aws/credentials|\.config/gh/hosts\.yml|\.docker/config\.json|\.netrc\b|Login Data\b|\.kube/config",
+       "認証情報ファイルへの言及"),
+    _p("unix.history", "WARN", r"\bhistory\s+-c\b|\bunset\s+HISTFILE\b|HISTFILE=/dev/null", "コマンド履歴の消去"),
+    _p("unix.rc_append", "WARN",
+       r">>\s*['\"]?(~|\$HOME|\$\{HOME\})/\.(bashrc|zshrc|bash_profile|zprofile|zshenv|profile)\b", "シェル起動ファイルへの追記"),
+    _p("unix.sudo", "WARN", r"\bsudo\s+(-\w+\s+)*[\w/]", "sudo（管理者権限）での実行"),
+    _p("unix.nohup", "WARN", r"\bnohup\b[^\n]{0,200}&", "バックグラウンドで実行し続ける"),
     _p("ps.any", "WARN", r"\bpowershell(\.exe)?\b|\bpwsh\b", "PowerShell への言及"),
     _p("shell.any", "WARN", r"\b(cmd\.exe|cmd\s+/c|bash\s+-c|sh\s+-c|subprocess|os\.system)\b", "シェル実行への言及"),
     _p("exe.any", "WARN", r"\b[\w-]+\.(exe|dll|scr|ps1|vbs|bat)\b", "実行ファイル名への言及"),
@@ -151,3 +183,10 @@ def scan_text(text: str, patterns: list[Pattern] | None = None,
                     "ユーザー発言の特定語句で分岐（隠し指示の差し込み条件の可能性）",
                     _snippet(text, m.start(), m.end()), line))
     return hits
+
+
+# host 検査（常駐設定・シェル起動ファイル・プロセス引数）用。
+# 正規の設定にもよく出るもの（鍵ファイルのパス、キーチェーンからの API キー読み出し等）は除外する。
+_HOST_EXCLUDE = {"unix.secret_path", "mac.keychain", "directive", "ps.gguf_hunt"}
+HOST_PATTERNS: list[Pattern] = [p for p in COMMAND_PATTERNS
+                                if p.severity == "CRITICAL" and p.id not in _HOST_EXCLUDE]
