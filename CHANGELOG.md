@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
 ### Added
 - `host` on **macOS**: LaunchAgents / LaunchDaemons (`com.apple.*` excluded), cron, shell rc files, executables in temp folders, running processes. Check IDs: `host.mac_launchd`, `host.cron`, `host.shell_rc`, `host.temp_exec`, `host.process`, `host.mac_note`.
 - `host` on **Linux**: systemd services and timers, cron (`crontab -l`, `/etc/crontab`, `/etc/cron.d`, spool), desktop autostart, shell rc files and `/etc/profile.d`, `/etc/ld.so.preload`, executables in temp folders, `/proc` processes. Check IDs: `host.linux_systemd`, `host.linux_autostart`, `host.linux_preload`.
@@ -12,6 +14,7 @@ All notable changes to this project are documented here. The format is based on 
 - CI: read-only `host` smoke test on the real Ubuntu / macOS / Windows runners.
 
 ### Changed
+- CI: run `push` only on `main` (branches are tested once via `pull_request`), cancel superseded runs, and keep a single macOS job. macOS jobs were being cancelled with "The job was not acquired by Runner of type hosted" due to GitHub's macOS arm64 capacity, not because of test failures.
 - `ps.encoded` now requires a PowerShell context (or `-EncodedCommand`) and Base64 that does not start with a path, fixing a false positive on `test -e /run/systemd/system` in Debian's `e2scrub` cron job.
 - `ps.gguf_hunt` also matches `find`, `locate` and `mdfind`.
 - `host` excludes `mac.launchctl` / `unix.systemd` from persistence-entry scanning and flags `StartInterval` only for user LaunchAgents (false positive found on the real GitHub macOS runner: an Anka LaunchDaemon loading `ssh.plist`).
@@ -36,5 +39,6 @@ All notable changes to this project are documented here. The format is based on 
 - `host`: local GGUF inventory, Hugging Face cache, Ollama manifests and template blobs, Windows IOCs (paths, process, 10-minute scheduled tasks, DNS cache).
 - JSON output and exit codes (0 OK / 1 WARN / 2 CRITICAL / 3 error).
 
-[Unreleased]: https://github.com/zephel01/hf-model-audit/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/zephel01/hf-model-audit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/zephel01/hf-model-audit/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/zephel01/hf-model-audit/releases/tag/v0.1.0
