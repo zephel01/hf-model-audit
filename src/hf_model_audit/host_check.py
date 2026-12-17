@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .config import load_ioc, lower_set
 from .gguf_check import check_file
-from .patterns import COMMAND_PATTERNS, scan_text
+from .patterns import COMMAND_PATTERNS, HOST_PATTERNS, scan_text
 from .report import Report
 
 SKIP_DIRS = {"node_modules", ".git", "__pycache__", ".Trash", "Library", "AppData",
@@ -224,6 +224,46 @@ _PS_TASKS = (
 )
 
 
+_RUN_KEYS = [
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce",
+    r"HKLM\Software\Microsoft\Windows\CurrentVersion\Run",
+    r"HKLM\Software\Microsoft\Windows\CurrentVersion\RunOnce",
+]
+_STARTUP_APPROVED = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+_REG_LINE = re.compile(r"^\s{2,}(.+?)\s{2,}(REG_\w+)\s{2,}(.*)$")
+
+
+def parse_reg_query(out: str) -> list[tuple[str, str]]:
+    """`reg query` の出力から (値の名前, データ) を取り出す。"""
+    vals = []
+    for line in out.splitlines():
+        m = _REG_LINE.match(line)
+        if m:
+            vals.append((m.group(1).strip(), m.group(3).strip()))
+    return vals
+
+
+def _check_win_registry(rep: Report, ioc: dict) -> None:
+    names = lower_set(ioc.get("registry_run_values", []))
+    crit, n = [], 0
+    for key in _RUN_KEYS + [_STARTUP_APPROVED]:
+        for name, data in parse_reg_query(_run(["reg", "query", key])):
+            n += 1
+            label = f"{key}\\{name} = {data[:200]}"
+            if name.lower() in names:
+                crit.append(f"{label}  [既知の名前]")
+            elif key != _STARTUP_APPROVED and any(
+                    h.severity == "CRITICAL" for h in scan_text(data, HOST_PATTERNS, conditional=False)):
+                crit.append(f"{label}  [危険なコマンド]")
+    if crit:
+        rep.add("CRITICAL", "host.win_registry", "自動起動のレジストリに不審な値があります",
+                "削除せずに記録してください。StartupApproved はタスクマネージャーのスタートアップ一覧から隠すのに使われます。",
+                crit)
+    else:
+        rep.add("OK", "host.win_registry", f"自動起動のレジストリに不審な値なし（{n} 件を確認）")
+
+
 def _check_windows(rep: Report, ioc: dict) -> None:
     hit = False
     for p in ioc.get("windows_paths", []):
@@ -234,6 +274,8 @@ def _check_windows(rep: Report, ioc: dict) -> None:
                     "削除せずに記録し、ネットワークから切断してください（記事「実行してしまった場合の対処」）。")
     if not hit:
         rep.add("OK", "host.win_path", "既知の痕跡パスなし", evidence=[_expand_win(p) for p in ioc.get("windows_paths", [])])
+
+    _check_win_registry(rep, ioc)
 
     procs = _run(["tasklist", "/fo", "csv", "/nh"])
     names = lower_set(ioc.get("process_names", []))
@@ -282,7 +324,7 @@ def _check_windows(rep: Report, ioc: dict) -> None:
 def check_host(roots: list[str] | None = None, *, deep: bool = False, walk_home: bool = True,
                tail_limit: int | None = 512 << 20, ioc_extra=None, history: bool = False,
                os_name: str | None = None) -> Report:
-    from . import agent_check, unix_check
+    from . import agent_check, hash_check, unix_check
 
     rep = Report("host", platform.node() or "localhost")
     ioc = load_ioc(ioc_extra)
@@ -296,6 +338,10 @@ def check_host(roots: list[str] | None = None, *, deep: bool = False, walk_home:
     _check_hf_cache(rep, ioc)
     _check_ollama(rep, ioc)
     agent_check.check_agent_settings(rep)
+    try:
+        hash_check.check_hashes(rep, ioc)
+    except Exception as e:  # noqa: BLE001
+        rep.add("INFO", "host.skipped", "ハッシュ照合を省略しました", f"{type(e).__name__}: {e}"[:300])
     if history:
         agent_check.check_history(rep, ioc)
     if os_name == "Windows":

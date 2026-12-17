@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from .config import load_ioc, load_trusted, lower_set
 from .gguf_check import check_source
 from .hfapi import HFClient, HFError, HTTPRangeSource
-from .patterns import README_PATTERNS, scan_text
+from .patterns import COMMAND_PATTERNS, README_PATTERNS, scan_text
 from .report import Report
 from .template_diff import compare, template_from_hf
 
@@ -62,7 +62,7 @@ def check_repo(repo: str, client: HFClient | None = None, *, revision: str = "ma
     # ---- IOC ----
     if repo.lower() in lower_set(ioc.get("hf_repos", [])):
         rep.add("CRITICAL", "repo.ioc", "既知の悪性リポジトリです",
-                "Malspark/Corgea が報告したマルウェア配布リポジトリと一致しました。")
+                "公開されたセキュリティ報告（Malspark・Corgea・JFrog など）のマルウェア配布リポジトリと一致しました。")
     elif author.lower() in lower_set(ioc.get("hf_authors", [])):
         rep.add("CRITICAL", "repo.ioc_author", "既知の悪性作者のリポジトリです", f"作者: {author}")
 
@@ -224,9 +224,52 @@ def check_repo(repo: str, client: HFClient | None = None, *, revision: str = "ma
         rep.add("OK", "repo.no_replacement", "公開後のテンプレート/GGUF 差し替えは見つかりません",
                 f"確認したコミット {len(commits)} 件")
 
+    # ---- 公開後の GGUF 構成の作り直し（例: 12分割 → 9分割）----
+    if len(order) >= 2:
+        first_sha = order[-1]
+        first_date = _dt((commits[-1] or {}).get("date"))
+        try:
+            first_tree = client.tree(repo, first_sha)
+        except HFError:
+            first_tree = []
+        old = {t["path"] for t in first_tree if t.get("type") == "file" and t["path"].lower().endswith(".gguf")}
+        new = {f["path"] for f in files if f["path"].lower().endswith(".gguf")}
+        removed, added = sorted(old - new), sorted(new - old)
+        late_add = [f["path"] for f in files if f["path"] in added
+                    and (d := _dt((f.get("lastCommit") or {}).get("date"))) and first_date
+                    and d - first_date > REPLACE_GRACE]
+        if removed and late_add:
+            rep.add("INFO" if is_trusted else "WARN", "repo.gguf_restructured",
+                    f"公開後に GGUF の構成が作り直されています（{len(old)} ファイル → {len(new)} ファイル）",
+                    "分割し直しや差し替えで、中身やテンプレートが変わることがあります。"
+                    "JFrog が報告した AmbreAi の事例は、公開8日後に12分割を9分割に作り直していました。",
+                    [f"削除: {p}" for p in removed[:10]] + [f"追加: {p}" for p in late_add[:10]])
+
+    # ---- Ollama の Modelfile（SYSTEM / TEMPLATE）----
+    modelfiles = [f["path"] for f in files
+                  if posixpath.basename(f["path"]).lower() in ("modelfile",)
+                  or f["path"].lower().endswith(".modelfile")]
+    for mf in modelfiles[:5]:
+        text = client.get_text(repo, mf, revision)
+        if not text:
+            continue
+        hits = [h for h in scan_text(text, COMMAND_PATTERNS) if h.severity in ("WARN", "CRITICAL")]
+        if hits:
+            sev = "CRITICAL" if any(h.severity == "CRITICAL" for h in hits) else "WARN"
+            rep.add(sev, "repo.modelfile", f"Ollama の Modelfile に要確認の記述があります: {mf}",
+                    "SYSTEM や TEMPLATE は Ollama で読み込むと、GGUF のテンプレートと同じように効きます。",
+                    [f"L{h.line} {h.desc}: {h.snippet}" for h in hits])
+        else:
+            rep.add("OK", "repo.modelfile", f"Modelfile に危険パターンなし: {mf}")
+
     # ---- GGUF をヘッダーだけ取得して検査 ----
     ggufs = sorted([f for f in files if f["path"].lower().endswith(".gguf")],
                    key=lambda f: (f.get("lfs") or {}).get("size", f.get("size", 0)))
+    api_tpl = (info.get("gguf") or {}).get("chat_template")
+    if not ggufs and isinstance(api_tpl, str) and api_tpl:
+        # ファイル一覧が取れない（無効化・権限）場合でも、API が返すテンプレートは検査する
+        from .gguf_check import template_findings
+        rep.extend(template_findings({"tokenizer.chat_template (API)": api_tpl}, f"{repo} (API)", show_template))
     if not ggufs:
         rep.add("INFO", "repo.no_gguf", "GGUF ファイルがありません（GGUF 以外の形式は本ツールの対象外です）")
     selected = ggufs if max_gguf <= 0 or len(ggufs) <= max_gguf else \

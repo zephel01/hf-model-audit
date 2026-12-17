@@ -100,7 +100,8 @@ def _danger(text: str) -> list[str]:
 
 def _ioc_hit(text: str, ioc: dict) -> str | None:
     low = (text or "").lower()
-    for k in ioc.get("task_keywords", []) + ioc.get("process_names", []):
+    # process_names は使わない（"crashpad" が Chrome / Electron の --crashpad-handler 等に当たるため）
+    for k in ioc.get("task_keywords", []):
         if re.search(rf"(^|[/\\\s._-]){re.escape(k.lower())}($|[/\\\s._-])", low):
             return k
     for d in ioc.get("domains", []):
