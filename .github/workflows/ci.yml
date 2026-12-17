@@ -22,10 +22,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.13"]
-        # macOS ランナーは GitHub 側の混雑で取得できず cancelled になることが多いため1本に絞る
-        include:
-          - os: macos-latest
-            python: "3.13"
+        # macOS は .github/workflows/macos.yml に分離した。
+        # macos-latest（arm64）は GitHub 側の容量不足で runner を取得できず
+        # cancelled になることが多く（2026-12 時点で直近 26 回中 10 回）、ci 全体が赤になっていたため。
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
