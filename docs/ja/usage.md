@@ -99,8 +99,8 @@ OS ごとの検査（すべて読み取りのみ）:
 
 | OS | 検査対象 |
 |---|---|
-| 全 OS | エージェントの自動承認設定: Claude Code（`~/.claude/settings*.json` の `bypassPermissions`、`Bash(*)`）、Codex（`~/.codex/config.toml` の `approval_policy = "never"`、`danger-full-access`）、Aider（`yes-always`）、OpenCode（`permission.bash = allow`）。`--history` 時はシェル履歴 |
-| Windows | 既知の痕跡パス、`tasklist`、`Get-ScheduledTask`（PowerShell 経由）、`ipconfig /displaydns` |
+| 全 OS | ダウンロード・デスクトップ・一時フォルダ・AppData の既知マルウェアの SHA-256（サイズで絞り込み）。エージェントの自動承認設定: Claude Code（`~/.claude/settings*.json` の `bypassPermissions`、`Bash(*)`）、Codex（`~/.codex/config.toml` の `approval_policy = "never"`、`danger-full-access`）、Aider（`yes-always`）、OpenCode（`permission.bash = allow`）。`--history` 時はシェル履歴 |
+| Windows | 既知の痕跡パス、`Run`・`RunOnce`・`StartupApproved` の `reg query`、`tasklist`、`Get-ScheduledTask`（PowerShell 経由）、`ipconfig /displaydns` |
 | macOS | `~/Library/LaunchAgents`、`/Library/LaunchAgents`、`/Library/LaunchDaemons`（`com.apple.*` は除外）、`crontab -l` と `/etc/crontab`、シェル起動ファイル、`/tmp`・`/private/tmp`・`/var/tmp`・`$TMPDIR` の実行ファイル（Mach-O/ELF）、実行中のプロセス（`ps`） |
 | Linux | systemd のユニットとタイマー（ユーザー: `~/.config/systemd/user`、システム: `/etc/systemd/system`）、`crontab -l`・`/etc/crontab`・`/etc/cron.d`・`/var/spool/cron`、`~/.config/autostart` と `/etc/xdg/autostart`、シェル起動ファイルと `/etc/profile.d`、`/etc/ld.so.preload`、`/tmp`・`/var/tmp`・`/dev/shm` の実行ファイル、`/proc` のプロセス |
 

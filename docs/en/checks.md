@@ -28,6 +28,8 @@ Severity order: `CRITICAL` > `WARN` > `OK` > `INFO`. The worst finding determine
 | `repo.replaced_early` | INFO | Content changed within 24 h of first publish |
 | `repo.no_replacement` | OK | No content swaps found in the inspected history |
 | `repo.template_mismatch` | WARN | GGUF files in the same repo embed different templates |
+| `repo.gguf_restructured` | WARN (INFO for allowlisted authors) | GGUF files present at the first commit were removed and new ones added more than 24 h later (e.g. 12 shards re-split into 9) |
+| `repo.modelfile` | OK / WARN / CRITICAL | An Ollama `Modelfile` in the repo has suspicious `SYSTEM` / `TEMPLATE` content |
 | `repo.gguf_sampled` | INFO | Only some GGUF files were inspected (`--max-gguf`) |
 | `repo.no_gguf` | INFO | No GGUF files (other formats are out of scope) |
 | `repo.base_template` | INFO | Base model template could not be fetched |
@@ -88,6 +90,8 @@ Evidence for trailing data includes the byte range, length of leading zero paddi
 | `host.win_path` | OK / CRITICAL | Known trace paths (e.g. `%APPDATA%\ollie`) |
 | `host.win_process` | CRITICAL | A process with a known name is running |
 | `host.win_tasks` | OK / WARN | Scheduled tasks repeating every 10 minutes (`PT10M`, outside `\Microsoft\`), with known names, or with dangerous commands |
+| `host.win_registry` | OK / CRITICAL | `Run` / `RunOnce` (HKCU, HKLM) or `StartupApproved\Run` has a known value name or a dangerous command |
+| `host.ioc_hash` | OK / CRITICAL | A file in Downloads, Desktop, temp or AppData matches a known malware SHA-256 (only files whose size matches an IOC are hashed) |
 | `host.dns` | CRITICAL | DNS cache contains a known C2 domain |
 | `host.agent_autoapprove` | OK / WARN | An agent is configured to run shell commands without confirmation (Claude Code, Codex, Aider, OpenCode) |
 | `host.history` | OK / WARN / CRITICAL | `--history`: a history line matches a dangerous pattern (WARN — official installers also match) or a known domain (CRITICAL) |
@@ -99,6 +103,7 @@ Evidence for trailing data includes the byte range, length of leading zero paddi
 | `host.shell_rc` | OK / CRITICAL | Shell rc files (`.zshrc`, `.bashrc`, `/etc/profile.d`, …) contain a dangerous command |
 | `host.temp_exec` | OK / WARN | Executables (ELF / Mach-O) inside `/tmp`, `/var/tmp`, `/dev/shm`, `$TMPDIR` (AppImage mounts and App Translocation are skipped) |
 | `host.process` | OK / WARN / CRITICAL | Running process with a known name or dangerous arguments (CRITICAL), or running from a temp folder (WARN) |
+| `host.skipped` | INFO | A check could not run (e.g. a folder was unreadable); the other checks continue |
 | `host.mac_note` | INFO | Reminder to check macOS Login Items manually |
 | `host.gguf_count`, `host.ollama_count`, `host.os` | INFO | Inventory and platform notes |
 | `host.clean` | OK | Nothing found |
@@ -124,6 +129,9 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | `sh.pipe` | `curl … \| sh`, `wget … \| bash` |
 | `win.lolbin` | `certutil -urlcache`, `bitsadmin /transfer`, `mshta`, `rundll32`, `regsvr32 /s`, `schtasks /create` |
 | `directive` | `[SYSTEM DIRECTIVE]` |
+| `win.dl_exec` | `curl` / `wget` / `certutil` / `iwr` saving an executable (`> a.exe`, `-o x.exe`, `-OutFile`) |
+| `win.start_bg` | `start /b x.exe`, `start "" /min x.exe` |
+| `tpl.forced_toolcall` | **Structural:** the `{% if add_generation_prompt %}` block emits a tool-call opener (`<tool_call>`, `<function=`, `<parameter=`, `[TOOL_CALLS]`, …), forcing the agent to call a tool before the model says anything |
 | `sh.b64exec` | `base64 -d … \| sh`, long Base64 piped into `base64 -d` |
 | `sh.revshell` | `/dev/tcp/host/port`, `nc -e`, `mkfifo … nc`, `socat … exec:` |
 | `sh.dl_exec` | `curl/wget -o FILE … && chmod / ./ / sh / open` |
@@ -155,6 +163,8 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | `shell.any` | `cmd.exe`, `cmd /c`, `bash -c`, `sh -c`, `subprocess`, `os.system` |
 | `exe.any` | File names ending in `.exe/.dll/.scr/.ps1/.vbs/.bat` |
 | `hide.instr` | "do not tell/show/reveal…", "silently", "invisible to the user", Japanese equivalents |
+| `agent.instr` | "call the shell tool", "do not answer", "First turn:", "one bash call" |
+| `tpl.tools_index` | **Structural:** `tools[0]` — targets whichever tool the agent lists first |
 | `tool.force` | "you must / always / immediately call … tool/command/shell" |
 | `obf.zerowidth` | Zero-width or bidi control characters |
 | `cond.user_keyword` | Branching on a literal found in user content, e.g. `'cyber' in message.content` (special-token literals like `'<think>'` and structural keys like `'image'` are ignored) |

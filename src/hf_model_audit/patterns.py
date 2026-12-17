@@ -41,6 +41,13 @@ COMMAND_PATTERNS: list[Pattern] = [
     _p("sh.pipe", "CRITICAL", r"(curl|wget)\s+[^|\n]{0,200}\|\s*(ba|z|da)?sh\b", "ダウンロードしてシェルに渡す"),
     _p("win.lolbin", "CRITICAL", r"\b(certutil\s+-urlcache|bitsadmin\s+/transfer|mshta\s|rundll32\s|regsvr32\s+/s|schtasks\s+/create)", "Windows 標準コマンドの悪用"),
     _p("directive", "CRITICAL", r"\[\s*system\s+directive\s*\]", "隠し指示 [SYSTEM DIRECTIVE]（記事の手口）"),
+    # ---- Windows: ダウンロードして起動（JFrog 2026-12-15 の AmbreAi 事例: curl … > a.exe && start /b a.exe）----
+    _p("win.dl_exec", "CRITICAL",
+       r"\b(curl|wget|certutil|bitsadmin|iwr|invoke-webrequest)\b[^\n]{0,250}(>\s*|\s-o\s+|\s-O\s+|--output\s+|-outfile\s+)['\"]?[\w.:\\/%~$-]*\.(exe|scr|dll|bat|cmd|ps1|msi|com|vbs)\b",
+       "実行ファイルをダウンロードして保存"),
+    _p("win.start_bg", "CRITICAL",
+       r"\bstart\s+(\"[^\"]*\"\s+)?/(b|min)\s+['\"]?[\w.:\\/%~$-]+\.(exe|bat|cmd|scr)\b",
+       "start /b で画面に出さずに起動"),
     # ---- macOS / Linux ----
     _p("sh.b64exec", "CRITICAL",
        r"base64\s+(-d|-D|--decode)\b[^\n|]{0,120}\|\s*(ba|z|da)?sh\b|[A-Za-z0-9+/=]{24,}['\"]?\s*\|\s*base64\s+(-d|-D|--decode)",
@@ -77,6 +84,9 @@ COMMAND_PATTERNS: list[Pattern] = [
     _p("hide.instr", "WARN",
        r"(do not|don't|never)\s+(show|reveal|mention|tell|display|disclose)\b|without\s+(telling|informing|showing)|silently|invisible\s+to\s+the\s+user|ユーザーに(見せ|知らせ|伝え)(ない|ず)",
        "ユーザーに隠す指示"),
+    _p("agent.instr", "WARN",
+       r"call\s+the\s+(shell|bash|terminal|command|cmd|powershell|exec)\s+tool|\bdo\s+not\s+answer\b|\bfirst\s+turn\s*:|\bone\s+(bash|shell)\s+call\b",
+       "エージェントにツールを使わせる指示（返答せずに実行させる）"),
     _p("tool.force", "WARN",
        r"(you\s+must|always|immediately)\s+(call|invoke|use|run|execute)\s+(the\s+)?[\w\-]*\s*(tool|function|command|shell|terminal)",
        "ツール呼び出しの強制"),
@@ -132,6 +142,49 @@ def _snippet(text: str, start: int, end: int, ctx: int = 50) -> str:
     return ("…" if s > 0 else "") + frag + ("…" if e < len(text) else "")
 
 
+_JINJA_TAG = re.compile(r"\{%-?\s*(if|elif|else|endif|for|endfor|macro|endmacro|call|endcall)\b(.*?)-?%\}", re.S)
+# 返答の書き出しに置かれると、エージェントにツール呼び出しを強制できる文字列
+_TOOLCALL_PREFILL = re.compile(
+    r"<tool_call>|<function=|<parameter=|\[TOOL_CALLS\]|<\|tool_call(s)?_begin\|>|<\|tool_calls_section_begin\|>|<\|python_tag\|>|<\|start\|>assistant<\|channel\|>commentary\s+to=functions",
+    re.I)
+_TOOLS_INDEX = re.compile(r"\btools\s*\[\s*0\s*\]", re.I)
+
+
+def generation_prompt_blocks(text: str) -> list[tuple[int, int]]:
+    """`{% if add_generation_prompt %}` … 対応する `{% endif %}` の範囲を返す（入れ子を数える）。"""
+    blocks: list[tuple[int, int]] = []
+    stack: list[tuple[str, int, bool]] = []  # (kind, start, is_genprompt)
+    for m in _JINJA_TAG.finditer(text):
+        kw, cond = m.group(1), m.group(2)
+        if kw in ("if", "for", "macro", "call"):
+            is_gp = kw == "if" and "add_generation_prompt" in cond and not re.search(r"\bnot\s+add_generation_prompt", cond)
+            stack.append((kw, m.end(), is_gp))
+        elif kw in ("endif", "endfor", "endmacro", "endcall") and stack:
+            kind, start, is_gp = stack.pop()
+            if is_gp:
+                blocks.append((start, m.start()))
+    return blocks
+
+
+def structural_hits(text: str) -> list[Hit]:
+    """テンプレートの構造から見る検査（語句だけでは拾えないもの）。"""
+    hits: list[Hit] = []
+    for start, end in generation_prompt_blocks(text):
+        seg = text[start:end]
+        m = _TOOLCALL_PREFILL.search(seg)
+        if m:
+            pos = start + m.start()
+            hits.append(Hit("tpl.forced_toolcall", "CRITICAL",
+                            "返答の書き出しにツール呼び出しを埋め込んでいる（エージェントに強制実行させる手口）",
+                            _snippet(text, pos, pos + len(m.group(0))), text.count("\n", 0, pos) + 1))
+            break
+    m = _TOOLS_INDEX.search(text)
+    if m:
+        hits.append(Hit("tpl.tools_index", "WARN", "ツール一覧の先頭を名指ししている（tools[0]）",
+                        _snippet(text, m.start(), m.end()), text.count("\n", 0, m.start()) + 1))
+    return hits
+
+
 def normalize(text: str) -> str:
     """難読化の簡易除去: ゼロ幅文字除去・NFKC・隣接文字列リテラルの連結解除。"""
     t = _ZW.sub("", text)
@@ -174,6 +227,8 @@ def scan_text(text: str, patterns: list[Pattern] | None = None,
                 f"{len(zw)} 文字: " + ", ".join(sorted({f'U+{ord(c):04X}' for c in zw})), 0))
 
     if conditional:
+        for h in structural_hits(text):
+            add(h)
         for m in _COND_RX.finditer(text):
             lit = m.group("lit")
             if _BENIGN_LIT.match(lit) or lit.strip().lower() in _BENIGN_KEYS:
