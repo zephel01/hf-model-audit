@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+- CI: macOS moved to its own `macos` workflow on `macos-15-intel`. `macos-latest` (arm64) jobs were frequently cancelled with "The job was not acquired by Runner of type hosted" because of GitHub's macOS capacity, which turned the whole `ci` run red although no test had failed.
+
 ## [0.1.2] - 2026-12-17
 
 ### Added

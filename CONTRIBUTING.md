@@ -35,7 +35,7 @@ pytest
 2. Commit with [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`).
 3. Add or update tests. For a new pattern, add both a detecting test and a non-detecting (false-positive) test.
 4. Update **both** `docs/en/` and `docs/ja/` when behavior or check IDs change, and add a line to `CHANGELOG.md`.
-5. CI (Linux / macOS / Windows × Python 3.10 / 3.13) must pass.
+5. CI (`ci`: Linux / Windows × Python 3.10 / 3.13) must pass. The separate `macos` workflow runs on `macos-15-intel`; if it is cancelled because GitHub could not provide a macOS runner, re-run it later.
 
 ## Releases / リリース
 

@@ -1,0 +1,4 @@
+# actionlint が知らない GitHub-hosted runner のラベル
+self-hosted-runner:
+  labels:
+    - macos-15-intel
