@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- Detection for the "Agent Takeout" technique reported by JFrog Security Research (2026-12-15, `AmbreAi/Qwen4-35B-A3B-Uncensored-GGUF`):
+  - `tpl.forced_toolcall` (CRITICAL, structural): the `add_generation_prompt` block pre-fills a tool call (`<tool_call>`, `<function=`, `<parameter=`, …).
+  - `tpl.tools_index` (WARN, structural): `tools[0]`.
+  - `win.dl_exec`, `win.start_bg` (CRITICAL): `curl … > a.exe && start /b a.exe` and similar.
+  - `agent.instr` (WARN): "call the shell tool", "do not answer", "First turn:".
+- `repo`: `repo.gguf_restructured` (GGUF shards removed and re-added after publishing), `repo.modelfile` (Ollama `Modelfile` SYSTEM / TEMPLATE), and template scan from the API metadata when the file list is unavailable.
+- `host`: `host.win_registry` (`Run`, `RunOnce`, `StartupApproved\Run`) and `host.ioc_hash` (size-filtered SHA-256 match in Downloads / Desktop / temp / AppData).
+- IOCs: `AmbreAi`, `cdn78.surge.sh`, `pool.supportxmr.com`, the Tor onion C2, `%APPDATA%\crashpad\Crashpad.exe`, Run value `Crashpad`, task `Crashpad_task`, SHA-256 of the RAT/miner. New IOC keys `registry_run_values` and `files`.
+
+### Changed
+- macOS / Linux persistence checks match IOC `task_keywords` only (not `process_names`), so `--crashpad-handler` arguments of Chrome / Electron are not flagged.
+
 ## [0.1.1] - 2026-12-02
 
 ### Added

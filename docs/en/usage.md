@@ -99,8 +99,8 @@ Checks by OS (all read-only):
 
 | OS | What is checked |
 |---|---|
-| All | Agent auto-approve settings: Claude Code (`~/.claude/settings*.json`: `bypassPermissions`, `Bash(*)`), Codex (`~/.codex/config.toml`: `approval_policy = "never"`, `danger-full-access`), Aider (`yes-always`), OpenCode (`permission.bash = allow`). Shell history with `--history` |
-| Windows | Known trace paths, `tasklist`, `Get-ScheduledTask` (via PowerShell), `ipconfig /displaydns` |
+| All | Known-malware SHA-256 in Downloads / Desktop / temp / AppData (size-filtered). Agent auto-approve settings: Claude Code (`~/.claude/settings*.json`: `bypassPermissions`, `Bash(*)`), Codex (`~/.codex/config.toml`: `approval_policy = "never"`, `danger-full-access`), Aider (`yes-always`), OpenCode (`permission.bash = allow`). Shell history with `--history` |
+| Windows | Known trace paths, `reg query` of `Run` / `RunOnce` / `StartupApproved`, `tasklist`, `Get-ScheduledTask` (via PowerShell), `ipconfig /displaydns` |
 | macOS | `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons` (except `com.apple.*`), `crontab -l` and `/etc/crontab`, shell rc files, executables (Mach-O/ELF) in `/tmp`, `/private/tmp`, `/var/tmp`, `$TMPDIR`, running processes (`ps`) |
 | Linux | systemd units and timers (user: `~/.config/systemd/user`, system: `/etc/systemd/system`), `crontab -l`, `/etc/crontab`, `/etc/cron.d`, `/var/spool/cron`, `~/.config/autostart` and `/etc/xdg/autostart`, shell rc files and `/etc/profile.d`, `/etc/ld.so.preload`, executables in `/tmp`, `/var/tmp`, `/dev/shm`, processes from `/proc` |
 

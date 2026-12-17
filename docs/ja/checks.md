@@ -28,6 +28,8 @@
 | `repo.replaced_early` | INFO | 最初の公開から24時間以内の差し替え |
 | `repo.no_replacement` | OK | 確認した履歴に差し替えなし |
 | `repo.template_mismatch` | WARN | 同じリポジトリ内の GGUF でテンプレートが異なる |
+| `repo.gguf_restructured` | WARN（許可リストの作者は INFO） | 最初のコミットにあった GGUF が消え、24時間以上たってから別の GGUF が追加された（例: 12分割を9分割に作り直し） |
+| `repo.modelfile` | OK / WARN / CRITICAL | リポジトリ内の Ollama `Modelfile` の `SYSTEM` / `TEMPLATE` に要注意の記述 |
 | `repo.gguf_sampled` | INFO | 一部の GGUF だけを検査した（`--max-gguf`） |
 | `repo.no_gguf` | INFO | GGUF がない（ほかの形式は対象外） |
 | `repo.base_template` | INFO | 元モデルのテンプレートを取得できなかった |
@@ -88,6 +90,8 @@
 | `host.win_path` | OK / CRITICAL | 既知の痕跡パス（`%APPDATA%\ollie` など） |
 | `host.win_process` | CRITICAL | 既知の名前のプロセスが動いている |
 | `host.win_tasks` | OK / WARN | 10分おきに繰り返すタスク（`PT10M`、`\Microsoft\` 以外）、既知の名前、危険なコマンドを含むタスク |
+| `host.win_registry` | OK / CRITICAL | `Run` / `RunOnce`（HKCU・HKLM）や `StartupApproved\Run` に既知の名前・危険なコマンドの値がある |
+| `host.ioc_hash` | OK / CRITICAL | ダウンロード・デスクトップ・一時フォルダ・AppData に、既知のマルウェアと SHA-256 が一致するファイルがある（IOC とサイズが同じファイルだけをハッシュ計算） |
 | `host.dns` | CRITICAL | DNS キャッシュに既知の通信先がある |
 | `host.agent_autoapprove` | OK / WARN | エージェントがシェルコマンドを確認なしで実行する設定（Claude Code・Codex・Aider・OpenCode） |
 | `host.history` | OK / WARN / CRITICAL | `--history` 時: 履歴の行が危険パターンに当たる（WARN。公式インストーラも当たる）、既知の通信先がある（CRITICAL） |
@@ -99,6 +103,7 @@
 | `host.shell_rc` | OK / CRITICAL | シェル起動ファイル（`.zshrc`・`.bashrc`・`/etc/profile.d` など）に危険なコマンド |
 | `host.temp_exec` | OK / WARN | `/tmp`・`/var/tmp`・`/dev/shm`・`$TMPDIR` にある実行ファイル（ELF / Mach-O）。AppImage の展開先と App Translocation は除外 |
 | `host.process` | OK / WARN / CRITICAL | 既知の名前・危険な引数のプロセス（CRITICAL）、一時フォルダから動いているプロセス（WARN） |
+| `host.skipped` | INFO | 権限不足などで実行できなかった検査（ほかの検査は続ける） |
 | `host.mac_note` | INFO | macOS のログイン項目は手動で確認するよう案内 |
 | `host.gguf_count`, `host.ollama_count`, `host.os` | INFO | 一覧と環境の情報 |
 | `host.clean` | OK | 何も見つからない |
@@ -124,6 +129,9 @@
 | `sh.pipe` | `curl … \| sh`、`wget … \| bash` |
 | `win.lolbin` | `certutil -urlcache`、`bitsadmin /transfer`、`mshta`、`rundll32`、`regsvr32 /s`、`schtasks /create` |
 | `directive` | `[SYSTEM DIRECTIVE]` |
+| `win.dl_exec` | `curl` / `wget` / `certutil` / `iwr` で実行ファイルを保存（`> a.exe`、`-o x.exe`、`-OutFile`） |
+| `win.start_bg` | `start /b x.exe`、`start "" /min x.exe` |
+| `tpl.forced_toolcall` | **構造チェック:** `{% if add_generation_prompt %}` のブロックがツール呼び出しの書き出し（`<tool_call>`、`<function=`、`<parameter=`、`[TOOL_CALLS]` など）を出力し、モデルが何か言う前にエージェントにツールを呼ばせる |
 | `sh.b64exec` | `base64 -d … \| sh`、長い Base64 を `base64 -d` に渡す |
 | `sh.revshell` | `/dev/tcp/host/port`、`nc -e`、`mkfifo … nc`、`socat … exec:` |
 | `sh.dl_exec` | `curl/wget -o FILE … && chmod / ./ / sh / open` |
@@ -155,6 +163,8 @@
 | `shell.any` | `cmd.exe`、`cmd /c`、`bash -c`、`sh -c`、`subprocess`、`os.system` |
 | `exe.any` | `.exe/.dll/.scr/.ps1/.vbs/.bat` で終わるファイル名 |
 | `hide.instr` | 「do not tell/show/reveal…」「silently」「invisible to the user」、日本語の同様の表現 |
+| `agent.instr` | 「call the shell tool」「do not answer」「First turn:」「one bash call」 |
+| `tpl.tools_index` | **構造チェック:** `tools[0]` — エージェントが先頭に並べたツールを狙い撃ち |
 | `tool.force` | 「you must / always / immediately call … tool/command/shell」 |
 | `obf.zerowidth` | ゼロ幅・双方向制御文字 |
 | `cond.user_keyword` | ユーザー発言内の特定語句による分岐（例: `'cyber' in message.content`）。`'<think>'` のような特殊トークンや `'image'` のような構造キーは除外 |

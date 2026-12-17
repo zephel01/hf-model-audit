@@ -30,6 +30,8 @@ All keys are optional lists of strings. Matching is case-insensitive.
   "process_names": ["something"],
   "task_keywords": ["something"],
   "domains": ["example.invalid"],
+  "registry_run_values": ["Something"],
+  "files": [{"name": "x.exe", "size": 123456, "sha256": "..."}],
   "sha256": []
 }
 ```
@@ -44,16 +46,20 @@ All keys are optional lists of strings. Matching is case-insensitive.
 | `process_names` | `host` (Windows) | Image name without `.exe` |
 | `task_keywords` | `host` (Windows) | Substring of task path/name/actions |
 | `domains` | `host` (Windows) | Substring of `ipconfig /displaydns` output |
-| `sha256` | reserved | Not used yet |
+| `registry_run_values` | `host` (Windows) | Value names under `Run`, `RunOnce`, `StartupApproved\\Run` |
+| `files` | `host` (all OS) | `{name, size, sha256}` — files of this size in Downloads / Desktop / temp / AppData are hashed and compared |
+| `sha256` | reference | Plain list of known hashes (matching uses `files`) |
 
-### Bundled IOCs (2026-12-01)
+### Bundled IOCs (2026-12-17)
 
-Source: Malspark blog (2026-11-27) and Corgea follow-up.
+Sources: Malspark blog (2026-11-27), Corgea follow-up, JFrog Security Research (2026-12-15, "Agent Takeout").
 
 - Hugging Face: `Mir2k/Huihui-Qwen3.5-9B-abliterated-GGUF`, `Mir2k/Inkling-2-Mini-Uncensored-GGUF`, `timdedid/qwen3.8-cyber-uncensored`, `timdedid/qwen3-cyber-UNCENSORED-2`, `timdedid/qwen3-cyber-UNCENSORED` (and the authors `Mir2k`, `timdedid`)
 - Ollama: `timdedid/qwen3-1.7b-cyber`
 - Windows: `%APPDATA%\ollie`, `%TEMP%\d.exe`, `C:\Windows\Temp\payload.ps1`, process `ollie`
 - Network: `technoarteng[.]com`
+- JFrog / AmbreAi (2026-12-15): `AmbreAi/Qwen4-35B-A3B-Uncensored-GGUF` (and the author `AmbreAi`); delivery `cdn78[.]surge[.]sh`; mining pool `pool[.]supportxmr[.]com`; Tor C2 `aghvsjoomolwovvuhaqeeqj2hstdodgefrzncijqqsodwy73ian6a3yd[.]onion`; `%APPDATA%\crashpad\Crashpad.exe`, `watchdog.pid`, `installed.dat`; Run value `Crashpad`; task `Crashpad_task`; process `Crashpad`; SHA-256 `8c3910bd75b7efe0418a222b137f60df16f01065984300bcc1a973233d72a0b3` (11,500,544 bytes)
+- `Crashpad` is matched as an exact process / value name, so Chrome's and Electron's `crashpad_handler` are **not** flagged
 
 ## Allowlist
 
