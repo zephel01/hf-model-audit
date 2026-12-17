@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-17
+
 ### Added
 - Detection for the "Agent Takeout" technique reported by JFrog Security Research (2026-12-15, `AmbreAi/Qwen4-35B-A3B-Uncensored-GGUF`):
   - `tpl.forced_toolcall` (CRITICAL, structural): the `add_generation_prompt` block pre-fills a tool call (`<tool_call>`, `<function=`, `<parameter=`, …).
@@ -52,6 +54,7 @@ All notable changes to this project are documented here. The format is based on 
 - `host`: local GGUF inventory, Hugging Face cache, Ollama manifests and template blobs, Windows IOCs (paths, process, 10-minute scheduled tasks, DNS cache).
 - JSON output and exit codes (0 OK / 1 WARN / 2 CRITICAL / 3 error).
 
-[Unreleased]: https://github.com/zephel01/hf-model-audit/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/zephel01/hf-model-audit/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/zephel01/hf-model-audit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/zephel01/hf-model-audit/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/zephel01/hf-model-audit/releases/tag/v0.1.0
