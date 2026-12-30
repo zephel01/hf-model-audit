@@ -6,7 +6,7 @@
 
 ## 構造
 
-対象が1つならレポートのオブジェクトを1つ、`gguf` に複数ファイルを渡した場合と `scan-dir` はレポートの**配列**を出力します。
+対象が1つならレポートのオブジェクトを1つ、`gguf` / `local` に複数渡した場合と `scan-dir` はレポートの**配列**を出力します。
 
 ```json
 {
@@ -29,14 +29,14 @@
 
 | フィールド | 型 | 説明 |
 |---|---|---|
-| `command` | string | `repo`、`gguf`、`template-diff`、`host`（`scan-dir` のレポートは `gguf`） |
-| `target` | string | リポジトリ、ファイルの絶対パス、比較のラベル、ホスト名 |
+| `command` | string | `repo`、`gguf`、`local`、`template-diff`、`host`（`scan-dir` のレポートは `gguf`） |
+| `target` | string | リポジトリ、ファイルの絶対パス、フォルダ、比較のラベル、ホスト名 |
 | `verdict` | string | 最も重い判定: `CRITICAL`、`WARN`、`OK`（INFO だけなら `OK`） |
 | `findings[].severity` | string | `CRITICAL` / `WARN` / `OK` / `INFO` |
 | `findings[].check` | string | 固定 ID — [checks.md](checks.md) 参照 |
 | `findings[].title`, `detail` | string | 人間向けの文章（現在は日本語） |
 | `findings[].evidence` | string[] | 該当箇所、バイト範囲、ファイルパスなど |
-| `findings[].target` | string | サブ対象。例: `repo` レポート内の `owner/name/file.gguf` |
+| `findings[].target` | string | サブ対象。例: `repo` レポート内の `owner/name/file.gguf`、`local` レポート内のフォルダからの相対パス |
 | `extra` | object | `remote_bytes_fetched`（repo）、`platform`（host） |
 
 ## jq の例

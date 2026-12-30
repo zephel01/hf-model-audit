@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- `local <folder>`: audit a downloaded model folder from any source (Hugging Face download, HF cache snapshot, torrent, mirror). Read-only; nothing is loaded, unpickled or executed.
+  - GGUF checks and split-set checks for every `*.gguf`.
+  - safetensors: header consistency, trailing data (`local.safetensors_trailing`, CRITICAL with an executable signature), truncation, `__metadata__` strings, and index files with missing shards.
+  - Pickle-based files (`.bin` `.pt` `.pth` `.ckpt` `.pkl` `.pickle` `.joblib`, torch zip and legacy formats): imports are listed statically with `pickletools`; dangerous calls (`os.system`, `subprocess`, `eval`, `exec`, `socket`, `runpy`, …) are CRITICAL, unknown ones WARN.
+  - Templates in `*.jinja`, `tokenizer_config.json` and `chat_template.json`, and mismatches between files.
+  - `auto_map` → `local.remote_code` (needs `trust_remote_code=True`); bundled `*.py` scanned with new `code.*` patterns.
+  - `Modelfile` `SYSTEM` / `TEMPLATE` and `FROM` outside the folder; README patterns and closed-model names.
+  - Unexpected executables, native libraries, scripts and archives; symlinks leaving the folder (HF cache `snapshots` → `blobs` is allowed).
+- User manual: `docs/en/manual.md`, `docs/ja/manual.md`.
+
+### Changed
+- `obf.zerowidth` ignores U+200D inside emoji sequences (e.g. 👩‍🍳 in the Phi-3 README).
+
 ## [0.1.3] - 2026-12-31
 
 ### Added

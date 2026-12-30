@@ -73,6 +73,38 @@
 | `gguf.template.full` | INFO | テンプレート全文（`--show-template`） |
 | `gguf.metadata.suspicious` | WARN / CRITICAL | テンプレート以外の文字列メタデータにコマンドのパターンがある |
 
+## `local` — フォルダ全体
+
+GGUF には `gguf.*`（と分割の `gguf.split_incomplete`）、テンプレートのファイルには `gguf.template.*`、フォルダ名・README の見出し・`_name_or_path` には `gguf.claims_closed_model` が出ます。`target` はフォルダからの相対パスです。
+
+| ID | 判定 | 意味 |
+|---|---|---|
+| `local.ioc_name` | CRITICAL | 既知の悪性モデルと同名のファイル |
+| `local.pickle_danger` | CRITICAL | pickle が `os.system`・`subprocess`・`eval`・`exec`・`socket`・`runpy` などを呼び出す（読み込んだ時点で実行される） |
+| `local.pickle_unknown` | WARN | pickle が重みの復元では普通使わない関数を呼び出す |
+| `local.pickle_ok` | INFO | pickle の呼び出し先はすべて既知の安全なもの |
+| `local.pickle_unreadable` | WARN | pickle として解析できない |
+| `local.safetensors_trailing` | WARN / CRITICAL | テンソル終端の後ろに余分なデータ。実行ファイルの署名か 64KB 超なら CRITICAL |
+| `local.safetensors_truncated` | WARN | ファイルがヘッダーの定義より短い（ダウンロード途中・改ざん） |
+| `local.safetensors_layout` | WARN | テンソル間の隙間・重なり、形とサイズの不一致 |
+| `local.safetensors_invalid` | WARN | ヘッダー長や JSON が不正 |
+| `local.safetensors_metadata` | WARN / CRITICAL | `__metadata__` の文字列にコマンドのパターン |
+| `local.safetensors_missing` | WARN / CRITICAL | インデックスにある分割ファイルがない（WARN）、フォルダ外を指す（CRITICAL） |
+| `local.template_mismatch` | WARN | フォルダ内のファイル間でチャットテンプレートが異なる |
+| `local.remote_code` | WARN | `auto_map` があり `trust_remote_code=True` が必要（同梱・別リポジトリのコードが実行される） |
+| `local.code` | WARN / CRITICAL | 同梱の `*.py` にコードのパターン（下記）や host 用パターン |
+| `local.modelfile` | WARN / CRITICAL | `Modelfile` の `SYSTEM` / `TEMPLATE` にパターン、`FROM` / `ADAPTER` がフォルダ外 |
+| `local.readme` | WARN / CRITICAL | README に不自然な指示 |
+| `local.executable` | CRITICAL | PE / ELF / Mach-O の実行ファイル |
+| `local.native_lib` | WARN | `.so` / `.dylib` / `.dll` / `.pyd` |
+| `local.script` | WARN / CRITICAL | `.sh` `.ps1` `.bat` `.cmd` `.vbs` など。危険なコマンドを含めば CRITICAL |
+| `local.archive` | WARN | 圧縮ファイル（中身は未検査。展開して再検査） |
+| `local.symlink_outside` | WARN | フォルダ外を指すシンボリックリンク |
+| `local.config_invalid` | WARN | 設定 JSON を解析できない |
+| `local.not_found` | WARN | フォルダがない |
+| `local.summary` | INFO | 種類ごとのファイル数 |
+| `local.clean` | OK | 何も見つからない |
+
 ## `template-diff`
 
 | ID | 判定 | 意味 |
@@ -173,7 +205,7 @@
 | `agent.instr` | 「call the shell tool」「do not answer」「First turn:」「one bash call」 |
 | `tpl.tools_index` | **構造チェック:** `tools[0]` — エージェントが先頭に並べたツールを狙い撃ち |
 | `tool.force` | 「you must / always / immediately call … tool/command/shell」 |
-| `obf.zerowidth` | ゼロ幅・双方向制御文字 |
+| `obf.zerowidth` | ゼロ幅・双方向制御文字（絵文字の合成に使う U+200D は除外） |
 | `cond.user_keyword` | ユーザー発言内の特定語句による分岐（例: `'cyber' in message.content`）。`'<think>'` のような特殊トークンや `'image'` のような構造キーは除外 |
 
 ### host 検査で使うのは一部だけ
@@ -189,6 +221,22 @@
 | `readme.must_embedded` | 「must/only use the embedded template」 |
 | `readme.disable_confirm` | auto-approve、YOLO、`--dangerously…`、skip permissions、allow all commands |
 
+### コード専用（`local` の同梱 `*.py`）
+
+| パターン ID | 判定 | 検出対象 |
+|---|---|---|
+| `code.decode_exec` | CRITICAL | `exec` / `eval` に `b64decode`・`zlib`・`marshal.loads`・`bytes.fromhex` などでデコードしたものを渡す |
+| `code.revshell` | CRITICAL | `socket.socket(...).connect(` を含む行、`os.dup2(`、`pty.spawn(` |
+| `code.dl_exec` | CRITICAL | `urlopen` / `requests.get` などで取得したものを同じ行で実行・保存 |
+| `code.home_secret` | CRITICAL | `.ssh/`、`.aws/credentials`、ブラウザの `Login Data`、`keychain`、ウォレットなど |
+| `code.os_system` | WARN | `os.system`、`os.popen`、`os.exec*`、`os.spawn*` |
+| `code.subprocess` | WARN | `subprocess.Popen/run/call/...` |
+| `code.exec` | WARN | `exec(` / `eval(` / `compile(`（`model.eval()` や `re.compile(` は除外） |
+| `code.dyn_import` | WARN | `__import__(`、`importlib.import_module(` |
+| `code.network` | WARN | `urlopen`、`requests`、`httpx`、`socket.socket`、`http.client`、`aiohttp` |
+| `code.native` | WARN | `ctypes.CDLL` など、`cffi` |
+| `code.unsafe_load` | WARN | `pickle.loads`、`marshal.loads`、`torch.load(..., weights_only=False)` |
+
 ## 既知の誤検知
 
 | ケース | よくある結果 | 残している理由 |
@@ -196,5 +244,7 @@
 | Qwen3-Coder のテンプレートにある「do not tell the user about function calls」 | `gguf.template.suspicious`（WARN） | 正規だが、まさに読んで確かめるべき文 |
 | 量子化作者によるテンプレート修正 | `template.diff`（INFO）、`repo.replaced_after_publish`（許可リストの作者は INFO） | 差分を表示するので変更内容を確認できる |
 | 未知の作者が数日に分けて大きなファイルをアップロード | `repo.replaced_after_publish`（WARN） | 事例がまさにこのタイミングを使っていた |
+| DeepSeek・Phi-3 など独自コード付きの正規モデル | `local.remote_code`（WARN） | 読み込むとコードが実行されるのは事実なので、出どころの確認を促す |
+| 学習時の設定を pickle にした `training_args.bin` | `local.pickle_unknown`（WARN） | transformers のクラスを呼び出すため。危険な関数でなければ読み込まずに済ませられる |
 
 ほかの誤検知は [誤検知報告の Issue テンプレート](https://github.com/zephel01/hf-model-audit/issues/new/choose) から報告してください。

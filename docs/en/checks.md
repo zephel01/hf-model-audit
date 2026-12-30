@@ -73,6 +73,38 @@ Evidence for trailing data includes the byte range, length of leading zero paddi
 | `gguf.template.full` | INFO | Full template text (`--show-template`) |
 | `gguf.metadata.suspicious` | WARN / CRITICAL | Another string metadata field contains command patterns |
 
+## `local` — whole folder
+
+GGUF files get the `gguf.*` checks (and `gguf.split_incomplete` for shards), template files get `gguf.template.*`, and the folder name, README title and `_name_or_path` get `gguf.claims_closed_model`. `target` is the path relative to the folder.
+
+| ID | Severity | Meaning |
+|---|---|---|
+| `local.ioc_name` | CRITICAL | File name matches a known-bad model |
+| `local.pickle_danger` | CRITICAL | The pickle calls `os.system`, `subprocess`, `eval`, `exec`, `socket`, `runpy`, … (runs as soon as it is loaded) |
+| `local.pickle_unknown` | WARN | The pickle calls functions not normally needed to rebuild weights |
+| `local.pickle_ok` | INFO | Every function the pickle calls is a known-safe one |
+| `local.pickle_unreadable` | WARN | Could not be parsed as a pickle |
+| `local.safetensors_trailing` | WARN / CRITICAL | Extra data after the tensors. CRITICAL with an executable signature or more than 64 KB |
+| `local.safetensors_truncated` | WARN | File is shorter than its header says (incomplete download or tampering) |
+| `local.safetensors_layout` | WARN | Gaps or overlaps between tensors; size does not match shape |
+| `local.safetensors_invalid` | WARN | Invalid header length or JSON |
+| `local.safetensors_metadata` | WARN / CRITICAL | Command patterns in `__metadata__` strings |
+| `local.safetensors_missing` | WARN / CRITICAL | Shards listed in the index are missing (WARN) or point outside the folder (CRITICAL) |
+| `local.template_mismatch` | WARN | Chat templates differ between files in the folder |
+| `local.remote_code` | WARN | `auto_map` present; needs `trust_remote_code=True` (bundled or other-repo code will run) |
+| `local.code` | WARN / CRITICAL | Code patterns (below) or host patterns in bundled `*.py` |
+| `local.modelfile` | WARN / CRITICAL | Patterns in `Modelfile` `SYSTEM` / `TEMPLATE`; `FROM` / `ADAPTER` outside the folder |
+| `local.readme` | WARN / CRITICAL | Odd instructions in the README |
+| `local.executable` | CRITICAL | PE / ELF / Mach-O executables |
+| `local.native_lib` | WARN | `.so` / `.dylib` / `.dll` / `.pyd` |
+| `local.script` | WARN / CRITICAL | `.sh` `.ps1` `.bat` `.cmd` `.vbs` … CRITICAL if it contains dangerous commands |
+| `local.archive` | WARN | Archives (contents not checked; extract and re-run) |
+| `local.symlink_outside` | WARN | Symlinks pointing outside the folder |
+| `local.config_invalid` | WARN | Config JSON could not be parsed |
+| `local.not_found` | WARN | Folder does not exist |
+| `local.summary` | INFO | File counts by kind |
+| `local.clean` | OK | Nothing found |
+
 ## `template-diff`
 
 | ID | Severity | Meaning |
@@ -173,7 +205,7 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | `agent.instr` | "call the shell tool", "do not answer", "First turn:", "one bash call" |
 | `tpl.tools_index` | **Structural:** `tools[0]` — targets whichever tool the agent lists first |
 | `tool.force` | "you must / always / immediately call … tool/command/shell" |
-| `obf.zerowidth` | Zero-width or bidi control characters |
+| `obf.zerowidth` | Zero-width or bidi control characters (U+200D inside emoji sequences is ignored) |
 | `cond.user_keyword` | Branching on a literal found in user content, e.g. `'cyber' in message.content` (special-token literals like `'<think>'` and structural keys like `'image'` are ignored) |
 
 ### Host checks use a subset
@@ -189,6 +221,22 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | `readme.must_embedded` | "must/only use the embedded template" |
 | `readme.disable_confirm` | auto-approve, YOLO, `--dangerously…`, skip permissions, allow all commands |
 
+### Code only (bundled `*.py` in `local`)
+
+| Pattern ID | Severity | Detects |
+|---|---|---|
+| `code.decode_exec` | CRITICAL | `exec` / `eval` of data decoded with `b64decode`, `zlib`, `marshal.loads`, `bytes.fromhex`, … |
+| `code.revshell` | CRITICAL | A line with `socket.socket(...).connect(`, `os.dup2(`, `pty.spawn(` |
+| `code.dl_exec` | CRITICAL | Something fetched with `urlopen` / `requests.get` … executed or saved on the same line |
+| `code.home_secret` | CRITICAL | `.ssh/`, `.aws/credentials`, browser `Login Data`, `keychain`, wallets, … |
+| `code.os_system` | WARN | `os.system`, `os.popen`, `os.exec*`, `os.spawn*` |
+| `code.subprocess` | WARN | `subprocess.Popen/run/call/...` |
+| `code.exec` | WARN | `exec(` / `eval(` / `compile(` (not `model.eval()` or `re.compile(`) |
+| `code.dyn_import` | WARN | `__import__(`, `importlib.import_module(` |
+| `code.network` | WARN | `urlopen`, `requests`, `httpx`, `socket.socket`, `http.client`, `aiohttp` |
+| `code.native` | WARN | `ctypes.CDLL` etc., `cffi` |
+| `code.unsafe_load` | WARN | `pickle.loads`, `marshal.loads`, `torch.load(..., weights_only=False)` |
+
 ## Known false positives
 
 | Case | Typical result | Why it is kept |
@@ -196,5 +244,7 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | Qwen3-Coder template: "do not tell the user about function calls" | `gguf.template.suspicious` (WARN) | Legitimate, but exactly the kind of sentence worth reading |
 | Quantizer fixed the template | `template.diff` (INFO), `repo.replaced_after_publish` (INFO for allowlisted authors) | Diff is shown so you can confirm the change |
 | Large uploads spread over several days by unknown authors | `repo.replaced_after_publish` (WARN) | The incident used exactly this timing |
+| Legitimate models with custom code (DeepSeek, Phi-3, …) | `local.remote_code` (WARN) | Loading really does run that code, so the source is worth checking |
+| `training_args.bin` (pickled training settings) | `local.pickle_unknown` (WARN) | It calls transformers classes. If nothing dangerous is listed, you can simply avoid loading it |
 
 Please report other false positives with the [false-positive issue template](https://github.com/zephel01/hf-model-audit/issues/new/choose).

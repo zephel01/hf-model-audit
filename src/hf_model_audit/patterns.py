@@ -194,6 +194,17 @@ def structural_hits(text: str) -> list[Hit]:
     return hits
 
 
+def _is_pictograph(c: str) -> bool:
+    o = ord(c)
+    return o >= 0x1F000 or 0x2600 <= o <= 0x27BF or o in (0xFE0F, 0x2640, 0x2642) or 0x1F3FB <= o <= 0x1F3FF
+
+
+def _emoji_zwj(text: str, i: int) -> bool:
+    """絵文字の合成（👩‍🍳 など）に使う U+200D は正規の用途なので数えない。"""
+    return (text[i] == "\u200d" and 0 < i < len(text) - 1
+            and _is_pictograph(text[i - 1]) and _is_pictograph(text[i + 1]))
+
+
 def normalize(text: str) -> str:
     """難読化の簡易除去: ゼロ幅文字除去・NFKC・隣接文字列リテラルの連結解除。"""
     t = _ZW.sub("", text)
@@ -230,7 +241,7 @@ def scan_text(text: str, patterns: list[Pattern] | None = None,
                 line = t.count("\n", 0, m.start()) + 1
                 add(Hit(p.id, p.severity, p.desc, label + _snippet(t, m.start(), m.end()), line))
 
-    zw = _ZW.findall(text)
+    zw = [m.group(0) for m in _ZW.finditer(text) if not _emoji_zwj(text, m.start())]
     if zw:
         add(Hit("obf.zerowidth", "WARN", "ゼロ幅・双方向制御文字（難読化の可能性）",
                 f"{len(zw)} 文字: " + ", ".join(sorted({f'U+{ord(c):04X}' for c in zw})), 0))
@@ -263,3 +274,30 @@ _HOST_EXCLUDE = {"unix.secret_path", "mac.keychain", "directive", "ps.gguf_hunt"
                  "mac.launchctl", "unix.systemd"}
 HOST_PATTERNS: list[Pattern] = [p for p in COMMAND_PATTERNS
                                 if p.severity == "CRITICAL" and p.id not in _HOST_EXCLUDE]
+
+
+# 同梱の Python（trust_remote_code で実行されるカスタムコード）向け
+CODE_PATTERNS: list[Pattern] = [
+    _p("code.decode_exec", "CRITICAL",
+       r"\b(exec|eval)\s*\([^\n]{0,200}(b64decode|base64|decompress|zlib|marshal\.loads|codecs\.decode|bytes\.fromhex|fromhex)",
+       "デコードした文字列をコードとして実行"),
+    _p("code.revshell", "CRITICAL",
+       r"socket\.socket\([^\n]*\)[^\n]{0,200}\.connect\(|os\.dup2\(|pty\.spawn\(",
+       "外部へ接続してシェルを渡す処理"),
+    _p("code.dl_exec", "CRITICAL",
+       r"(urlopen|requests\.(get|post)|urlretrieve|httpx\.(get|post))\s*\([^\n]{0,300}\)[^\n]{0,200}(exec|eval|os\.system|subprocess|chmod|\.write\()",
+       "取得したものを実行・保存"),
+    _p("code.os_system", "WARN", r"\bos\.(system|popen|exec[lv]p?e?|spawn\w*)\s*\(", "OS コマンドの実行（os.system など）"),
+    _p("code.subprocess", "WARN", r"\bsubprocess\.(Popen|run|call|check_output|check_call|getoutput)\b", "subprocess での外部コマンド実行"),
+    _p("code.exec", "WARN", r"(?<![\w.])(exec|eval|compile)\s*\(", "文字列をコードとして実行（exec / eval）"),
+    _p("code.dyn_import", "WARN", r"__import__\s*\(|importlib\.import_module\s*\(", "動的 import"),
+    _p("code.network", "WARN",
+       r"\b(urlopen|urlretrieve|requests\.(get|post|put)|httpx\.|socket\.socket|http\.client|aiohttp\.)",
+       "ネットワーク通信"),
+    _p("code.native", "WARN", r"\bctypes\.(CDLL|cdll|windll|WinDLL)|\bcffi\b", "ネイティブライブラリの読み込み"),
+    _p("code.unsafe_load", "WARN", r"\b(pickle|marshal|dill|cloudpickle)\.loads?\s*\(|torch\.load\s*\([^\n)]*weights_only\s*=\s*False",
+       "安全でない読み込み（pickle.loads / weights_only=False）"),
+    _p("code.home_secret", "CRITICAL",
+       r"\.ssh/|\.aws/credentials|Login Data|Local State|\.config/gh/|\.netrc|keychain|wallet\.dat|Exodus|MetaMask",
+       "認証情報・ウォレットへのアクセス"),
+]

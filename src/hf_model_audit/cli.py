@@ -56,6 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--tail-limit", type=_size, default=None)
     _common(s)
 
+    lo = sub.add_parser("local", help="入手後: ダウンロード済みのモデルフォルダを丸ごと検査（HF 以外の入手元も可）")
+    lo.add_argument("folders", nargs="+", help="モデルフォルダ（HF キャッシュの snapshots/<rev> も可）")
+    lo.add_argument("--show-template", action="store_true", help="テンプレート全文を表示")
+    lo.add_argument("--tail-limit", type=_size, default=None, help="GGUF / safetensors の末尾データ走査の上限")
+    _common(lo)
+
     t = sub.add_parser("template-diff", help="テンプレートを元モデルと比較")
     t.add_argument("target", help="GGUF ファイル / .jinja / HF リポジトリ")
     t.add_argument("--base", required=True, help="比較元: HF リポジトリ（例 Qwen/Qwen3-1.7B）またはファイル")
@@ -149,6 +155,14 @@ def main(argv: list[str] | None = None) -> int:
                     srep.extend(sf)
                     reports.append(srep)
             if getattr(args, "show_template", False):
+                args.verbose = True
+            return _emit(reports, args)
+
+        if args.cmd == "local":
+            from .local_check import check_local
+            reports = [check_local(f, show_template=args.show_template, tail_limit=args.tail_limit,
+                                   ioc_extra=args.ioc) for f in args.folders]
+            if args.show_template:
                 args.verbose = True
             return _emit(reports, args)
 
