@@ -124,11 +124,22 @@ class GGUFInfo:
     data_start: int
     file_size: int
     unknown_types: list[str] = field(default_factory=list)
+    # 同じキーが複数回出てきた場合の全値（出現順）。metadata には最初の値を残す。
+    # 読み込むソフトによって最初の値・最後の値・読み込み拒否と扱いが分かれるため、全値を検査する
+    duplicates: dict[str, list[Any]] = field(default_factory=dict)
 
     @property
     def chat_templates(self) -> dict[str, str]:
-        return {k: v for k, v in self.metadata.items()
-                if k.startswith("tokenizer.chat_template") and isinstance(v, str)}
+        out = {k: v for k, v in self.metadata.items()
+               if k.startswith("tokenizer.chat_template") and isinstance(v, str)}
+        # 重複したテンプレートキーは、2つ目以降も検査対象に含める
+        for k, vals in self.duplicates.items():
+            if not k.startswith("tokenizer.chat_template"):
+                continue
+            for i, v in enumerate(vals[1:], start=2):
+                if isinstance(v, str):
+                    out[f"{k} [重複{i}]"] = v
+        return out
 
     @property
     def data_end(self) -> int | None:
@@ -261,11 +272,16 @@ def parse(src: Source) -> GGUFInfo:
         raise GGUFParseError(f"ヘッダー値が異常です (n_kv={n_kv}, n_tensors={n_tensors})")
 
     metadata: dict[str, Any] = {}
+    duplicates: dict[str, list[Any]] = {}
     array_lengths: dict[str, int] = {}
     for _ in range(n_kv):
         key = cur.string()
         vtype = cur.unpack("<I")
-        metadata[key] = _read_value(cur, vtype, key, array_lengths)
+        value = _read_value(cur, vtype, key, array_lengths)
+        if key in metadata:
+            duplicates.setdefault(key, [metadata[key]]).append(value)
+        else:
+            metadata[key] = value
 
     tensors: list[TensorInfo] = []
     unknown: list[str] = []
@@ -288,7 +304,7 @@ def parse(src: Source) -> GGUFInfo:
         alignment = DEFAULT_ALIGNMENT
     data_start = align(header_end, alignment)
     return GGUFInfo(version, n_tensors, n_kv, metadata, array_lengths, tensors,
-                    header_end, alignment, data_start, src.size, unknown)
+                    header_end, alignment, data_start, src.size, unknown, duplicates)
 
 
 def parse_file(path: str) -> GGUFInfo:

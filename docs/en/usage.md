@@ -63,7 +63,7 @@ The parser reads only the header and tensor table, then scans the region after t
 hf-model-audit scan-dir <dir> [<dir> ...] [--tail-limit SIZE]
 ```
 
-Recursively finds `*.gguf` (skipping `node_modules`, `.git`, virtualenvs, …) and runs the `gguf` checks on each. With `--json` the output is a list of reports.
+Recursively finds `*.gguf` (skipping `node_modules`, `.git`, virtualenvs, …) and runs the `gguf` checks on each. It also checks split sets (`-00001-of-00012.gguf` …) for missing shards and mixed shard counts, which helps with large torrents. With `--json` the output is a list of reports.
 
 ## `template-diff`
 

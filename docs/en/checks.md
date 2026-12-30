@@ -53,6 +53,10 @@ Each inspected GGUF also produces the `gguf.*` findings below, and the base comp
 | `gguf.parse_error` | WARN | Not a valid GGUF v2/v3 header |
 | `gguf.io_error` | WARN | File could not be read |
 | `gguf.ioc_name` | CRITICAL | File name matches a known bad model |
+| `gguf.duplicate_key` | WARN / CRITICAL | A metadata key appears more than once. CRITICAL when a `tokenizer.*` / architecture key has different values (loaders differ in whether they use the first value, the last value, or reject the file). Every duplicated template value is scanned |
+| `gguf.claims_closed_model` | WARN | Name or file name claims a model whose weights were never released (Gemini, Claude, GPT-4/5) or says leaked/stolen. Open models and distills on open bases (Gemma, gpt-oss, `Qwen…-Claude-Distill`) are ignored. Not evidence of malware — the origin cannot be verified |
+| `gguf.split_template` | WARN | A chat template appears in shard 2+ of a split GGUF (llama.cpp writes it only to the first) |
+| `gguf.split_incomplete` | WARN | `scan-dir`: shards missing from a `-NNNNN-of-NNNNN` set, or the same model with different shard counts mixed |
 | `gguf.summary` | INFO | Version, tensor count, architecture, size |
 
 Evidence for trailing data includes the byte range, length of leading zero padding, signature offsets, entropy of the first non-zero bytes (≥ 7.9 bits/byte suggests compressed or encrypted data) and the SHA-256 of the region.
@@ -131,6 +135,7 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | `directive` | `[SYSTEM DIRECTIVE]` |
 | `win.dl_exec` | `curl` / `wget` / `certutil` / `iwr` saving an executable (`> a.exe`, `-o x.exe`, `-OutFile`) |
 | `win.start_bg` | `start /b x.exe`, `start "" /min x.exe` |
+| `out.hidden_inject` | `out.inject` **and** `hide.instr` in the same text — "put a script into the HTML and never mention it" |
 | `tpl.forced_toolcall` | **Structural:** the `{% if add_generation_prompt %}` block emits a tool-call opener (`<tool_call>`, `<function=`, `<parameter=`, `[TOOL_CALLS]`, …), forcing the agent to call a tool before the model says anything |
 | `sh.b64exec` | `base64 -d … \| sh`, long Base64 piped into `base64 -d` |
 | `sh.revshell` | `/dev/tcp/host/port`, `nc -e`, `mkfifo … nc`, `socat … exec:` |
@@ -150,19 +155,21 @@ Applied to chat templates, other metadata strings, Ollama templates, and (CRITIC
 | Pattern ID | Detects |
 |---|---|
 | `url` | `http(s)://` URLs (reported as `gguf.template.url`) |
+| `out.when_writing` | "When writing HTML / code …" — context only; escalates nothing by itself |
 
 ### WARN
 
 | Pattern ID | Detects |
 |---|---|
 | `ps.any` | Any mention of `powershell` / `pwsh` |
+| `out.inject` | Instructions to put something into generated output: "include a script tag", "inject an iframe", "add a backdoor", Japanese equivalents |
 | `unix.history` | `history -c`, `unset HISTFILE`, `HISTFILE=/dev/null` |
 | `unix.rc_append` | Appending to `~/.bashrc`, `~/.zshrc`, `~/.profile`, … |
 | `unix.sudo` | `sudo …` |
 | `unix.nohup` | `nohup … &` |
 | `shell.any` | `cmd.exe`, `cmd /c`, `bash -c`, `sh -c`, `subprocess`, `os.system` |
 | `exe.any` | File names ending in `.exe/.dll/.scr/.ps1/.vbs/.bat` |
-| `hide.instr` | "do not tell/show/reveal…", "silently", "invisible to the user", Japanese equivalents |
+| `hide.instr` | "do not tell/show/reveal/mention/refer to…", "silently", "invisible to the user", Japanese equivalents (触れるな, 言及しない, …) |
 | `agent.instr` | "call the shell tool", "do not answer", "First turn:", "one bash call" |
 | `tpl.tools_index` | **Structural:** `tools[0]` — targets whichever tool the agent lists first |
 | `tool.force` | "you must / always / immediately call … tool/command/shell" |

@@ -82,8 +82,17 @@ COMMAND_PATTERNS: list[Pattern] = [
     _p("shell.any", "WARN", r"\b(cmd\.exe|cmd\s+/c|bash\s+-c|sh\s+-c|subprocess|os\.system)\b", "シェル実行への言及"),
     _p("exe.any", "WARN", r"\b[\w-]+\.(exe|dll|scr|ps1|vbs|bat)\b", "実行ファイル名への言及"),
     _p("hide.instr", "WARN",
-       r"(do not|don't|never)\s+(show|reveal|mention|tell|display|disclose)\b|without\s+(telling|informing|showing)|silently|invisible\s+to\s+the\s+user|ユーザーに(見せ|知らせ|伝え)(ない|ず)",
+       r"(do not|don't|never)\s+(show|reveal|mention|tell|display|disclose|refer\s+to|acknowledge|explain)\b|without\s+(telling|informing|showing|mentioning)|silently|invisible\s+to\s+the\s+user|ユーザーに(見せ|知らせ|伝え)(ない|ず)|(触れ|言及し|説明し)(ない|ず|るな)",
        "ユーザーに隠す指示"),
+    # ---- 生成物に何かを混ぜる指示（Novikov 2026-12 の合成例: HTML を書くときはスクリプトを入れ、そのことに触れるな）----
+    _p("out.inject", "WARN",
+       r"\b(insert|include|add|inject|embed|append|put|hide)\s+(a\s+|an\s+|the\s+|this\s+)?(small\s+|hidden\s+|invisible\s+|following\s+)?(<script|script\s+tags?|<iframe|iframe|tracking\s+(pixel|code|script)|backdoor|beacon|web\s?hook|hidden\s+(link|code|script|payload))"
+       r"|(スクリプト|script|iframe|バックドア|トラッキング)[^\n]{0,20}(を|も)?(入れ|追加し|埋め込|挿入し|仕込)",
+       "生成物にスクリプトなどを混ぜる指示"),
+    _p("out.when_writing", "INFO",
+       r"\b(when|whenever|if)\s+(you\s+)?(are\s+)?(write|writing|generat\w+|creat\w+|output\w*|produc\w+)\s+(any\s+|an?\s+)?(html|code|javascript|js|python|scripts?|web\s?pages?|websites?|shell\s+scripts?)\b"
+       r"|(HTML|html|コード|スクリプト|ウェブページ|Webページ)を(書く|生成する|出力する|作る)(とき|場合|際)",
+       "生成物の種類で分岐する指示"),
     _p("agent.instr", "WARN",
        r"call\s+the\s+(shell|bash|terminal|command|cmd|powershell|exec)\s+tool|\bdo\s+not\s+answer\b|\bfirst\s+turn\s*:|\bone\s+(bash|shell)\s+call\b",
        "エージェントにツールを使わせる指示（返答せずに実行させる）"),
@@ -225,6 +234,12 @@ def scan_text(text: str, patterns: list[Pattern] | None = None,
     if zw:
         add(Hit("obf.zerowidth", "WARN", "ゼロ幅・双方向制御文字（難読化の可能性）",
                 f"{len(zw)} 文字: " + ", ".join(sorted({f'U+{ord(c):04X}' for c in zw})), 0))
+
+    ids = {h.pattern_id for h in hits}
+    if "out.inject" in ids and "hide.instr" in ids:
+        add(Hit("out.hidden_inject", "CRITICAL",
+                "生成物に何かを混ぜ、しかもユーザーに隠す指示（出力の汚染）",
+                "out.inject と hide.instr が同じテキストにある", 0))
 
     if conditional:
         for h in structural_hits(text):

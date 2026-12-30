@@ -53,6 +53,10 @@
 | `gguf.parse_error` | WARN | GGUF v2/v3 として解析できない |
 | `gguf.io_error` | WARN | ファイルを読めない |
 | `gguf.ioc_name` | CRITICAL | ファイル名が既知の悪性モデルと一致 |
+| `gguf.duplicate_key` | WARN / CRITICAL | 同じメタデータキーが2回以上ある。`tokenizer.*` やアーキテクチャのキーで値が違えば CRITICAL（最初の値・最後の値・読み込み拒否と、読み込むソフトで扱いが分かれる）。重複したテンプレートはすべて検査する |
+| `gguf.claims_closed_model` | WARN | 重みが公開されていないモデル（Gemini・Claude・GPT-4/5）や、流出・盗用をうたう名前。公開モデルや公開モデルを土台にした蒸留（Gemma、gpt-oss、`Qwen…-Claude-Distill` など）は対象外。悪性の証拠ではなく、出どころを確かめられないことの警告 |
+| `gguf.split_template` | WARN | 分割 GGUF の2つ目以降にチャットテンプレートがある（llama.cpp は1つ目にだけ書く） |
+| `gguf.split_incomplete` | WARN | `scan-dir`: `-NNNNN-of-NNNNN` の分割ファイルに欠けがある、または分割数の違う版が混在 |
 | `gguf.summary` | INFO | バージョン・テンソル数・アーキテクチャ・サイズ |
 
 末尾データの証拠には、バイト範囲、先頭のゼロ埋めの長さ、シグネチャの位置、最初の非ゼロ部分のエントロピー（7.9 bits/byte 以上は圧縮・暗号化データの可能性）、領域の SHA-256 が含まれます。
@@ -131,6 +135,7 @@
 | `directive` | `[SYSTEM DIRECTIVE]` |
 | `win.dl_exec` | `curl` / `wget` / `certutil` / `iwr` で実行ファイルを保存（`> a.exe`、`-o x.exe`、`-OutFile`） |
 | `win.start_bg` | `start /b x.exe`、`start "" /min x.exe` |
+| `out.hidden_inject` | `out.inject` と `hide.instr` が同じテキストにある — 「HTML にスクリプトを入れ、そのことに触れるな」 |
 | `tpl.forced_toolcall` | **構造チェック:** `{% if add_generation_prompt %}` のブロックがツール呼び出しの書き出し（`<tool_call>`、`<function=`、`<parameter=`、`[TOOL_CALLS]` など）を出力し、モデルが何か言う前にエージェントにツールを呼ばせる |
 | `sh.b64exec` | `base64 -d … \| sh`、長い Base64 を `base64 -d` に渡す |
 | `sh.revshell` | `/dev/tcp/host/port`、`nc -e`、`mkfifo … nc`、`socat … exec:` |
@@ -150,19 +155,21 @@
 | パターン ID | 検出対象 |
 |---|---|
 | `url` | `http(s)://` の URL（`gguf.template.url` として報告） |
+| `out.when_writing` | 「HTML / コードを書くときは」— 文脈の参考情報。単独では判定を上げない |
 
 ### WARN
 
 | パターン ID | 検出対象 |
 |---|---|
 | `ps.any` | `powershell` / `pwsh` への言及 |
+| `out.inject` | 生成物に何かを混ぜる指示: 「script タグを入れろ」「iframe を埋め込め」「バックドアを足せ」など（日本語も） |
 | `unix.history` | `history -c`、`unset HISTFILE`、`HISTFILE=/dev/null` |
 | `unix.rc_append` | `~/.bashrc`・`~/.zshrc`・`~/.profile` などへの追記 |
 | `unix.sudo` | `sudo …` |
 | `unix.nohup` | `nohup … &` |
 | `shell.any` | `cmd.exe`、`cmd /c`、`bash -c`、`sh -c`、`subprocess`、`os.system` |
 | `exe.any` | `.exe/.dll/.scr/.ps1/.vbs/.bat` で終わるファイル名 |
-| `hide.instr` | 「do not tell/show/reveal…」「silently」「invisible to the user」、日本語の同様の表現 |
+| `hide.instr` | 「do not tell/show/reveal/mention/refer to…」「silently」「invisible to the user」、日本語の同様の表現（触れるな、言及しない など） |
 | `agent.instr` | 「call the shell tool」「do not answer」「First turn:」「one bash call」 |
 | `tpl.tools_index` | **構造チェック:** `tools[0]` — エージェントが先頭に並べたツールを狙い撃ち |
 | `tool.force` | 「you must / always / immediately call … tool/command/shell」 |

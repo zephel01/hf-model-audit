@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- Checks prompted by the "leaked Gemini weights" torrents (2026-12; Google has not said weights were stolen):
+  - `gguf.duplicate_key`: duplicated metadata keys are kept and reported; every duplicated `tokenizer.chat_template` value is scanned (previously only the last value was kept; loaders differ in which value they use).
+  - `out.inject` (WARN), `out.hidden_inject` (CRITICAL): instructions to put scripts / iframes / backdoors into generated output, escalated when combined with "never mention it". `out.when_writing` (INFO) for context.
+  - `gguf.claims_closed_model` (WARN): names claiming never-released weights (Gemini, Claude, GPT-4/5) or "leaked / stolen". Open models and distills on open bases are ignored. Also applied to `repo` names.
+  - `gguf.split_template`, `gguf.split_incomplete`: templates in later shards, and missing / mixed shards in `scan-dir`.
+- `hide.instr` also matches "do not mention / refer to / acknowledge" and 触れるな / 言及しない.
+
 ### Changed
 - CI: macOS moved to its own `macos` workflow on `macos-15-intel`. `macos-latest` (arm64) jobs were frequently cancelled with "The job was not acquired by Runner of type hosted" because of GitHub's macOS capacity, which turned the whole `ci` run red although no test had failed.
 
