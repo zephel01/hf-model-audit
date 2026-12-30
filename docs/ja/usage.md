@@ -63,7 +63,7 @@ hf-model-audit gguf <file.gguf> [<file.gguf> ...] [options]
 hf-model-audit scan-dir <dir> [<dir> ...] [--tail-limit SIZE]
 ```
 
-`*.gguf` を再帰的に探し（`node_modules`、`.git`、仮想環境などは除外）、それぞれに `gguf` 検査を実行します。`--json` ではレポートの配列を出力します。
+`*.gguf` を再帰的に探し（`node_modules`、`.git`、仮想環境などは除外）、それぞれに `gguf` 検査を実行します。分割ファイル（`-00001-of-00012.gguf` など）の欠けや、分割数の違う版の混在も確認するので、大きなトレントの確認に使えます。`--json` ではレポートの配列を出力します。
 
 ## `template-diff`
 

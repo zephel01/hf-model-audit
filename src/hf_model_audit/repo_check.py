@@ -86,6 +86,9 @@ def check_repo(repo: str, client: HFClient | None = None, *, revision: str = "ma
             f"作成 {info.get('createdAt', '?')} / 最終更新 {info.get('lastModified', '?')} / "
             f"base_model {((info.get('cardData') or {}).get('base_model'))}")
 
+    from .gguf_check import closed_model_findings
+    rep.extend(closed_model_findings([repo], repo))
+
     # ---- 1. 配布元 ----
     official = lower_set(trusted.get("official", []))
     quant = lower_set(trusted.get("quantizers", []))

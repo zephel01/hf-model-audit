@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import re
 import struct
 
 from .ggufparse import GGUFInfo, GGUFParseError, Source, parse
@@ -143,8 +144,8 @@ def template_findings(templates: dict[str, str], target: str,
                                [f"L{h.line} {h.desc}: {h.snippet}" for h in by_sev["WARN"]],
                                target))
         if "INFO" in by_sev:
-            out.append(Finding("INFO", "gguf.template.url", f"テンプレート {key} に URL があります",
-                               evidence=[h.snippet for h in by_sev["INFO"]], target=target))
+            out.append(Finding("INFO", "gguf.template.url", f"テンプレート {key} の参考情報（URL など）",
+                               evidence=[f"{h.desc}: {h.snippet}" for h in by_sev["INFO"]], target=target))
         if not hits:
             out.append(Finding("OK", "gguf.template.clean",
                                f"テンプレート {key}: 危険パターンなし",
@@ -152,6 +153,95 @@ def template_findings(templates: dict[str, str], target: str,
         if show_template:
             out.append(Finding("INFO", "gguf.template.full", f"テンプレート全文: {key}",
                                tpl, target=target))
+    return out
+
+
+# 重みが公式に公開されていないモデルの名前（2026-12: 「流出した Gemini」をうたうトレントが出回った）
+_CLOSED_MODEL = re.compile(
+    r"(?<![a-z])(gemini|claude|gpt[-_ ]?4(\.\d|o|-turbo)?|gpt[-_ ]?5(\.\d)?)(?![a-z])", re.I)
+_LEAK_WORD = re.compile(r"(?<![a-z])(leak(ed)?|stolen|exfil)(?![a-z])|流出|リーク", re.I)
+_SAFE_OPEN = re.compile(r"gemma|gpt[-_ ]?oss|gpt[-_ ]?2|gpt[-_ ]?j|gpt[-_ ]?neo|openai-gpt", re.I)
+# 公開モデルを土台にした蒸留・ファインチューン（例: Qwen3-8B-Claude-Opus-Distill）は対象外
+_OPEN_BASE = re.compile(
+    r"qwen|llama|mistral|mixtral|gemma|deepseek|glm|phi-?\d|granite|hermes|olmo|smollm|falcon|yi-|internlm|minimax|kimi|distill",
+    re.I)
+
+
+def closed_model_findings(names: list[str], target: str) -> list[Finding]:
+    """公式の重みがないモデル名・流出をうたう名前を WARN にする（悪性の証拠ではない）。"""
+    ev = []
+    for n in names:
+        if not n:
+            continue
+        m = _CLOSED_MODEL.search(n)
+        if m and not _SAFE_OPEN.search(n) and not _OPEN_BASE.search(n):
+            ev.append(f"{n}  [公式の重みが公開されていないモデル名: {m.group(0)}]")
+        elif _LEAK_WORD.search(n):
+            ev.append(f"{n}  [流出・盗用をうたう名前]")
+    if not ev:
+        return []
+    return [Finding("WARN", "gguf.claims_closed_model",
+                    "公式に重みが公開されていないモデル、または流出品を名乗っています",
+                    "本物かどうか確かめる方法がなく、配布元も追えません。中身の検査が OK でも、"
+                    "重みに学習で埋め込まれた仕掛けは静的検査では分かりません。使う理由がなければ避けてください。",
+                    ev, target)]
+
+
+def duplicate_findings(info: GGUFInfo, target: str) -> list[Finding]:
+    out: list[Finding] = []
+    for k, vals in info.duplicates.items():
+        sensitive = k.startswith(("tokenizer.", "general.architecture")) or k.endswith(".chat_template")
+        differ = len({repr(v) for v in vals}) > 1
+        sev = "CRITICAL" if sensitive and differ else "WARN"
+        out.append(Finding(sev, "gguf.duplicate_key",
+                           f"メタデータキー {k} が {len(vals)} 回出てきます",
+                           "正規の変換ツールは同じキーを2回書きません。読み込むソフトによって最初の値・最後の値のどちらを使うかが"
+                           "分かれるため、検査をすり抜ける細工に使えます。"
+                           + ("値も異なります。" if differ else ""),
+                           [f"{i}番目: {repr(v)[:160]}" for i, v in enumerate(vals, 1)], target))
+    return out
+
+
+def split_findings(info: GGUFInfo, target: str) -> list[Finding]:
+    """分割 GGUF の2つ目以降にテンプレートがあれば WARN（通常は1つ目だけに入る）。"""
+    no = info.metadata.get("split.no")
+    if isinstance(no, int) and no > 0 and info.chat_templates:
+        return [Finding("WARN", "gguf.split_template",
+                        f"分割ファイルの {no + 1} 番目にチャットテンプレートがあります",
+                        "llama.cpp の分割ツールはテンプレートを1つ目にだけ書きます。後から足された可能性があります。",
+                        list(info.chat_templates), target)]
+    return []
+
+
+_SPLIT_NAME = re.compile(r"^(?P<base>.+)-(?P<no>\d{5})-of-(?P<count>\d{5})\.gguf$", re.I)
+
+
+def split_set_findings(paths: list[str]) -> list[Finding]:
+    """フォルダ内の分割 GGUF の欠け・ずれ（大量の分割ファイルを配るトレント向け）。"""
+    groups: dict[tuple[str, int], set[int]] = {}
+    for p in paths:
+        m = _SPLIT_NAME.match(os.path.basename(p))
+        if m:
+            key = (os.path.join(os.path.dirname(p), m.group("base")), int(m.group("count")))
+            groups.setdefault(key, set()).add(int(m.group("no")))
+    out: list[Finding] = []
+    bases: dict[str, list[int]] = {}
+    for (base, count), nos in sorted(groups.items()):
+        bases.setdefault(base, []).append(count)
+        missing = sorted(set(range(1, count + 1)) - nos)
+        extra = sorted(n for n in nos if n < 1 or n > count)
+        if missing or extra:
+            out.append(Finding("WARN", "gguf.split_incomplete",
+                               f"分割 GGUF がそろっていません: {os.path.basename(base)}（{count} 分割）",
+                               "ダウンロード途中か、配布物の一部が差し替え・追加されている可能性があります。",
+                               ([f"欠け: {missing[:20]}"] if missing else []) + ([f"範囲外: {extra[:20]}"] if extra else []),
+                               base))
+    for base, counts in bases.items():
+        if len(counts) > 1:
+            out.append(Finding("WARN", "gguf.split_incomplete",
+                               f"同じモデルに分割数の違うファイルが混ざっています: {os.path.basename(base)}",
+                               "分割し直した版が混在しています。どちらが正しい配布物か確認してください。",
+                               [f"{c} 分割" for c in sorted(counts)], base))
     return out
 
 
@@ -257,6 +347,10 @@ def check_source(src: Source, target: str, show_template: bool = False,
         target=target)]
     out += template_findings(info.chat_templates, target, show_template)
     out += metadata_findings(info, target)
+    out += duplicate_findings(info, target)
+    out += split_findings(info, target)
+    names = [str(info.metadata.get(k, "")) for k in ("general.name", "general.basename", "general.finetune")]
+    out += closed_model_findings(names + [os.path.basename(target)], target)
     out += structure_findings(info, src, target, tail_scan_limit)
     return out, info
 

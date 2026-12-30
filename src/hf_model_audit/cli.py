@@ -141,6 +141,13 @@ def main(argv: list[str] | None = None) -> int:
                 if any(h in os.path.basename(f).lower() for h in hints):
                     rep.add("CRITICAL", "gguf.ioc_name", "既知の悪性モデルと同名です")
                 reports.append(rep)
+            if args.cmd == "scan-dir":
+                from .gguf_check import split_set_findings
+                sf = split_set_findings(files)
+                if sf:
+                    srep = Report("scan-dir", ", ".join(args.dirs))
+                    srep.extend(sf)
+                    reports.append(srep)
             if getattr(args, "show_template", False):
                 args.verbose = True
             return _emit(reports, args)
