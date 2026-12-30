@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-31
+
 ### Added
 - Checks prompted by the "leaked Gemini weights" torrents (2026-12; Google has not said weights were stolen):
   - `gguf.duplicate_key`: duplicated metadata keys are kept and reported; every duplicated `tokenizer.chat_template` value is scanned (previously only the last value was kept; loaders differ in which value they use).
@@ -65,7 +67,8 @@ All notable changes to this project are documented here. The format is based on 
 - `host`: local GGUF inventory, Hugging Face cache, Ollama manifests and template blobs, Windows IOCs (paths, process, 10-minute scheduled tasks, DNS cache).
 - JSON output and exit codes (0 OK / 1 WARN / 2 CRITICAL / 3 error).
 
-[Unreleased]: https://github.com/zephel01/hf-model-audit/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/zephel01/hf-model-audit/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/zephel01/hf-model-audit/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/zephel01/hf-model-audit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/zephel01/hf-model-audit/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/zephel01/hf-model-audit/releases/tag/v0.1.0
