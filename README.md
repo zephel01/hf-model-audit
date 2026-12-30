@@ -54,8 +54,8 @@ In November 2026, several "uncensored" / "abliterated" GGUF models on Hugging Fa
 ```mermaid
 flowchart LR
     A["Hugging Face repo"] -->|"hf-model-audit repo"| B{"Before pull"}
-    B -->|"pull"| C["Local .gguf"]
-    C -->|"hf-model-audit gguf / scan-dir"| D{"After pull"}
+    B -->|"pull"| C["Local .gguf / model folder"]
+    C -->|"hf-model-audit gguf / scan-dir / local"| D{"After pull"}
     D -->|"load in llama.cpp / Ollama / LM Studio"| E["Your machine"]
     E -->|"hf-model-audit host"| F{"On machine"}
     C -.->|"hf-model-audit template-diff --base"| G["Base model template"]
@@ -65,6 +65,7 @@ flowchart LR
 |---|---|---|
 | Before pull | `repo` | Publisher trust, account age, empty-repo bursts, README instructions, post-publish file swaps, remote GGUF header & trailing bytes, diff against base template |
 | After pull | `gguf`, `scan-dir` | Trailing / gap data (PE, ELF, Mach-O, archives, scripts), template & metadata patterns |
+| After pull (any source) | `local` | A whole model folder from Hugging Face, a torrent or a mirror: GGUF, safetensors trailing data, pickle imports (static, never unpickled), templates, `trust_remote_code` code, Modelfile, unexpected executables / scripts |
 | Compare | `template-diff` | Lines added to the template that the base model does not have |
 | On machine | `host` | Local GGUF files, HF cache, Ollama manifests **and template blobs**, agent auto-approve settings, persistence and processes on **Windows** (paths, 10-minute tasks, DNS cache), **macOS** (LaunchAgents/Daemons, cron, shell rc) and **Linux** (systemd, cron, autostart, `ld.so.preload`), optional shell history |
 
@@ -94,6 +95,9 @@ hf-model-audit repo bartowski/Qwen_Qwen3-0.6B-GGUF
 # After pull: inspect files you already have
 hf-model-audit gguf ~/models/model.Q4_K_M.gguf --show-template
 hf-model-audit scan-dir ~/models ~/.lmstudio/models
+
+# After pull, any source: a whole model folder (GGUF, safetensors, pickle, code, configs)
+hf-model-audit local ./downloaded-model
 
 # Compare the chat template with the base model
 hf-model-audit template-diff ./model.gguf --base Qwen/Qwen3-1.7B
@@ -144,6 +148,7 @@ Full reference: [docs/en/checks.md](docs/en/checks.md)
 
 | | English | 日本語 |
 |---|---|---|
+| User manual (workflow) | [manual.md](docs/en/manual.md) | [manual.md](docs/ja/manual.md) |
 | Command reference | [usage.md](docs/en/usage.md) | [usage.md](docs/ja/usage.md) |
 | Check IDs & severities | [checks.md](docs/en/checks.md) | [checks.md](docs/ja/checks.md) |
 | IOC & allowlist updates | [ioc.md](docs/en/ioc.md) | [ioc.md](docs/ja/ioc.md) |
@@ -153,7 +158,9 @@ Full reference: [docs/en/checks.md](docs/en/checks.md)
 
 ## Out of scope
 
-- safetensors, pickle (`.bin` / `.pt`) and `trust_remote_code` custom code are not analyzed — use [picklescan](https://github.com/mmaitre314/picklescan) or [modelscan](https://github.com/protectai/modelscan) for pickle.
+- `local` lists pickle imports and pattern-matches bundled code, but does not emulate pickles or analyze code semantically. For deeper pickle analysis use [picklescan](https://github.com/mmaitre314/picklescan) or [modelscan](https://github.com/protectai/modelscan) as well.
+- Archives (ZIP, 7z, …) are not opened; extract them first.
+- Remote safetensors / pickle files are not checked by `repo`; download, then run `local`.
 - No hash matching for unknown malware. Detection is technique-based.
 
 ## Contributing / Security

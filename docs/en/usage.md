@@ -65,6 +65,23 @@ hf-model-audit scan-dir <dir> [<dir> ...] [--tail-limit SIZE]
 
 Recursively finds `*.gguf` (skipping `node_modules`, `.git`, virtualenvs, …) and runs the `gguf` checks on each. It also checks split sets (`-00001-of-00012.gguf` …) for missing shards and mixed shard counts, which helps with large torrents. With `--json` the output is a list of reports.
 
+## `local`
+
+```bash
+hf-model-audit local <folder> [<folder> ...] [--show-template] [--tail-limit SIZE]
+```
+
+Checks a downloaded model folder as a whole. Use it for models from outside Hugging Face (torrents, mirrors, extracted ZIPs), for `huggingface-cli download` targets, and for Hugging Face cache `snapshots/<rev>` folders. No network access.
+
+| Option | Default | Description |
+|---|---|---|
+| `--show-template` | off | Print every chat template found, in full |
+| `--tail-limit SIZE` | unlimited | Limit for scanning trailing data of GGUF / safetensors files |
+
+Covers: GGUF (same checks as `gguf`, plus missing shards), safetensors (header, trailing data, truncation, `__metadata__`, index), pickle-based files (`.bin` `.pt` `.pth` `.ckpt` `.pkl` `.pickle` `.joblib`; called functions are listed statically, nothing is unpickled), templates (`*.jinja`, `tokenizer_config.json`, `chat_template.json`), `auto_map` (`trust_remote_code`), bundled `*.py`, `Modelfile`, README, unexpected files (executables, native libraries, scripts, archives) and symlinks leaving the folder (Hugging Face cache `snapshots` → `blobs` links are treated as normal). `.git`, `node_modules` and virtualenvs are skipped.
+
+See [manual.md](manual.md#5-after-download-check-a-whole-model-folder-local) for the workflow.
+
 ## `template-diff`
 
 ```bash

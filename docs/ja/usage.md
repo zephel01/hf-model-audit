@@ -65,6 +65,23 @@ hf-model-audit scan-dir <dir> [<dir> ...] [--tail-limit SIZE]
 
 `*.gguf` を再帰的に探し（`node_modules`、`.git`、仮想環境などは除外）、それぞれに `gguf` 検査を実行します。分割ファイル（`-00001-of-00012.gguf` など）の欠けや、分割数の違う版の混在も確認するので、大きなトレントの確認に使えます。`--json` ではレポートの配列を出力します。
 
+## `local`
+
+```bash
+hf-model-audit local <folder> [<folder> ...] [--show-template] [--tail-limit SIZE]
+```
+
+ダウンロード済みのモデルフォルダを丸ごと検査します。Hugging Face 以外の入手元（トレント、ミラー、ZIP の展開先）や、`huggingface-cli download` の保存先、HF キャッシュの `snapshots/<rev>` に使えます。通信はしません。
+
+| オプション | 既定値 | 説明 |
+|---|---|---|
+| `--show-template` | なし | 見つけたチャットテンプレートをすべて全文表示 |
+| `--tail-limit SIZE` | 無制限 | GGUF / safetensors の末尾データを走査する上限 |
+
+対象: GGUF（`gguf` と同じ検査と分割の欠け）、safetensors（ヘッダー・末尾データ・欠け・`__metadata__`・インデックス）、pickle 形式（`.bin` `.pt` `.pth` `.ckpt` `.pkl` `.pickle` `.joblib`。呼び出す関数を静的に列挙し、展開はしない）、テンプレート（`*.jinja`、`tokenizer_config.json`、`chat_template.json`）、`auto_map`（`trust_remote_code`）、同梱の `*.py`、`Modelfile`、README、想定外のファイル（実行ファイル・ネイティブライブラリ・スクリプト・圧縮ファイル）、フォルダ外へのシンボリックリンク（HF キャッシュの `snapshots` → `blobs` は正常として扱う）。`.git`、`node_modules`、仮想環境は除外します。
+
+使い方の流れは [manual.md](manual.md#5-入手後-モデルフォルダを丸ごと調べるlocal) を見てください。
+
 ## `template-diff`
 
 ```bash

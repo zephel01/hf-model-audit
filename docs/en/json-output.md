@@ -6,7 +6,7 @@ Add `--json` to any command for machine-readable output. Text messages may be re
 
 ## Structure
 
-A single target prints one report object. `gguf` with several files and `scan-dir` print an **array** of report objects.
+A single target prints one report object. `gguf` / `local` with several targets and `scan-dir` print an **array** of report objects.
 
 ```json
 {
@@ -29,14 +29,14 @@ A single target prints one report object. `gguf` with several files and `scan-di
 
 | Field | Type | Description |
 |---|---|---|
-| `command` | string | `repo`, `gguf`, `template-diff`, `host` (`scan-dir` reports use `gguf`) |
-| `target` | string | Repository, absolute file path, comparison label or host name |
+| `command` | string | `repo`, `gguf`, `local`, `template-diff`, `host` (`scan-dir` reports use `gguf`) |
+| `target` | string | Repository, absolute file path, folder, comparison label or host name |
 | `verdict` | string | Worst severity: `CRITICAL`, `WARN`, `OK` (INFO-only reports are `OK`) |
 | `findings[].severity` | string | `CRITICAL` / `WARN` / `OK` / `INFO` |
 | `findings[].check` | string | Stable ID — see [checks.md](checks.md) |
 | `findings[].title`, `detail` | string | Human-readable text (currently Japanese) |
 | `findings[].evidence` | string[] | Matched snippets, byte ranges, file paths, … |
-| `findings[].target` | string | Sub-target, e.g. `owner/name/file.gguf` inside a `repo` report |
+| `findings[].target` | string | Sub-target, e.g. `owner/name/file.gguf` inside a `repo` report, or a path relative to the folder in a `local` report |
 | `extra` | object | `remote_bytes_fetched` (repo), `platform` (host) |
 
 ## Examples with jq

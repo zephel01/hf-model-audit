@@ -54,8 +54,8 @@
 ```mermaid
 flowchart LR
     A["Hugging Face リポジトリ"] -->|"hf-model-audit repo"| B{"入手前"}
-    B -->|"ダウンロード"| C["手元の .gguf"]
-    C -->|"hf-model-audit gguf / scan-dir"| D{"入手後"}
+    B -->|"ダウンロード"| C["手元の .gguf / モデルフォルダ"]
+    C -->|"hf-model-audit gguf / scan-dir / local"| D{"入手後"}
     D -->|"llama.cpp / Ollama / LM Studio で読み込み"| E["自分の端末"]
     E -->|"hf-model-audit host"| F{"端末側"}
     C -.->|"hf-model-audit template-diff --base"| G["元モデルのテンプレート"]
@@ -65,6 +65,7 @@ flowchart LR
 |---|---|---|
 | 入手前 | `repo` | 配布元の信頼性、アカウントの古さ、空リポジトリの量産、README の指示、公開後の差し替え、リモート GGUF のヘッダーと末尾データ、元モデルとのテンプレート差分 |
 | 入手後 | `gguf`, `scan-dir` | 末尾・隙間のデータ（PE / ELF / Mach-O / 圧縮 / スクリプト）、テンプレートとメタデータのパターン |
+| 入手後（入手元を問わない） | `local` | Hugging Face・トレント・ミラーから入手したモデルフォルダ一式: GGUF、safetensors の末尾データ、pickle の呼び出し先（静的に列挙し、展開しない）、テンプレート、`trust_remote_code` のコード、Modelfile、想定外の実行ファイル・スクリプト |
 | 比較 | `template-diff` | 元モデルにない行がテンプレートに追加されていないか |
 | 端末側 | `host` | 手元の GGUF、HF キャッシュ、Ollama の manifest と**テンプレート本体**、エージェントの自動承認設定、OS ごとの常駐設定とプロセス（**Windows**: パス・10分おきのタスク・DNS キャッシュ／**macOS**: LaunchAgents・cron・シェル起動ファイル／**Linux**: systemd・cron・自動起動・`ld.so.preload`）、シェル履歴（任意） |
 
@@ -94,6 +95,9 @@ hf-model-audit repo bartowski/Qwen_Qwen3-0.6B-GGUF
 # 入手後: 手元のファイルを検査
 hf-model-audit gguf ~/models/model.Q4_K_M.gguf --show-template
 hf-model-audit scan-dir ~/models ~/.lmstudio/models
+
+# 入手後（入手元を問わない）: モデルフォルダを丸ごと検査（GGUF・safetensors・pickle・コード・設定）
+hf-model-audit local ./downloaded-model
 
 # 元モデルとテンプレートを比較
 hf-model-audit template-diff ./model.gguf --base Qwen/Qwen3-1.7B
@@ -141,6 +145,7 @@ hf-model-audit host --history   # シェル履歴も検査（該当行だけを�
 
 | | 日本語 | English |
 |---|---|---|
+| 利用マニュアル（手順） | [manual.md](docs/ja/manual.md) | [manual.md](docs/en/manual.md) |
 | コマンドリファレンス | [usage.md](docs/ja/usage.md) | [usage.md](docs/en/usage.md) |
 | 検査 ID と判定 | [checks.md](docs/ja/checks.md) | [checks.md](docs/en/checks.md) |
 | IOC・許可リストの更新 | [ioc.md](docs/ja/ioc.md) | [ioc.md](docs/en/ioc.md) |
@@ -150,7 +155,9 @@ hf-model-audit host --history   # シェル履歴も検査（該当行だけを�
 
 ## 対象外
 
-- safetensors・pickle（`.bin` / `.pt`）・`trust_remote_code` のカスタムコードは解析しません。pickle には [picklescan](https://github.com/mmaitre314/picklescan) や [modelscan](https://github.com/protectai/modelscan) を使ってください。
+- `local` は pickle の呼び出し先の列挙と、同梱コードのパターン照合までです。pickle の模擬実行やコードの意味解析はしません。より深い pickle の解析には [picklescan](https://github.com/mmaitre314/picklescan) や [modelscan](https://github.com/protectai/modelscan) も併用してください。
+- 圧縮ファイル（ZIP・7z など）は開きません。展開してから検査してください。
+- `repo` はリモートの safetensors・pickle を検査しません。ダウンロードしてから `local` を使ってください。
 - 未知のマルウェアのハッシュ照合はしません。検出は手口ベースです。
 
 ## 貢献・セキュリティ
